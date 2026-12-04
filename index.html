@@ -34,7 +34,7 @@
       <span class="wordmark">Pointage</span>
       <form id="login-form">
         <h1 id="login-title">Connexion</h1>
-        <p class="muted">Ton accès est créé par l’administrateur : il te donne ton e-mail et ton mot de passe de 6 chiffres.</p>
+        <p class="muted">Première connexion : entre ton e-mail et le code de 6 chiffres donné par l’administrateur. Ce code reste ensuite ton mot de passe.</p>
         <label class="field">
           <span>E-mail</span>
           <input id="login-email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required>
@@ -209,23 +209,13 @@
 
       <div class="group own-only" id="admin-group" hidden>
         <p class="section-title">Administration</p>
-        <p class="section-title">Ajouter une personne</p>
-        <p class="muted">Un code de 6 chiffres est créé : c’est son mot de passe. Donne-lui son e-mail et ce code.</p>
-        <form id="invite-form" class="invite-form">
-          <label class="field">
-            <span>E-mail</span>
-            <input id="inv-email" type="email" autocomplete="off" inputmode="email" autocapitalize="none" spellcheck="false" required>
-          </label>
-          <label class="field">
-            <span>NOM Prénom</span>
-            <input id="inv-name" class="caps" autocomplete="off" autocapitalize="characters" maxlength="80" placeholder="DUPONT JEAN">
-          </label>
-          <button type="submit" class="btn btn-primary">Ajouter et générer le code</button>
-        </form>
+        <p class="muted" id="seats-line"></p>
+        <button type="button" class="btn btn-primary" id="btn-add-seat">Ajouter une personne</button>
         <p class="muted small" id="invite-status" aria-live="polite"></p>
         <div class="new-code" id="new-code" hidden>
           <span class="muted small" id="new-code-who"></span>
           <strong class="code" id="new-code-value"></strong>
+          <span class="muted small" id="new-code-note"></span>
           <span class="muted small">Note-le maintenant : il ne sera plus affiché.</span>
         </div>
         <p class="section-title">Utilisateurs</p>

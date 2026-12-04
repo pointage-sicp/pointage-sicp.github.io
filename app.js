@@ -1064,10 +1064,18 @@ function bindAccount() {
       status.textContent = 'Le mot de passe fait 6 chiffres.';
       return;
     }
+    const email = $('#login-email').value;
     busy(e.submitter ?? $('#login-form button[type=submit]'), async () => {
       status.textContent = 'Connexion…';
       try {
-        await cloud.signIn($('#login-email').value, code);
+        try {
+          await cloud.signIn(email, code);
+        } catch (err) {
+          // Pas encore de compte : première connexion avec le code donné par l'admin.
+          if (!err.invalid) throw err;
+          await cloud.claimAccess(email, code);
+          await cloud.signIn(email, code);
+        }
         $('#login-password').value = '';
         await enterApp();
       } catch (err) {
@@ -1082,11 +1090,25 @@ function bindAccount() {
 // --- Espace admin ---------------------------------------------------------------------
 
 let users = null; // liste chargée : [{ id, email, name, home_address, neverSignedIn, revoked }]
+let seats = []; // places en attente : [{ id, created_at, expires_at }]
 
 async function loadUsers() {
-  const [profiles, accounts] = await Promise.all([cloud.listProfiles(), cloud.listAccounts().catch(() => [])]);
-  const byId = Object.fromEntries(accounts.map((a) => [a.id, a]));
+  const [profiles, accounts] = await Promise.all([
+    cloud.listProfiles(),
+    cloud.listAccounts().catch(() => ({ users: [], codes: [] })),
+  ]);
+  const byId = Object.fromEntries(accounts.users.map((a) => [a.id, a]));
   users = profiles.map((p) => ({ ...p, ...(byId[p.id] ?? {}) }));
+  seats = accounts.codes;
+}
+
+const seatDate = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+
+function renderSeatsLine() {
+  const active = users.filter((u) => !u.revoked).length;
+  const line = [plural(active, 'personne a accès', 'personnes ont accès')];
+  if (seats.length) line.push(plural(seats.length, 'place en attente', 'places en attente'));
+  $('#seats-line').textContent = line.join(' · ');
 }
 
 async function renderUsers(reload = false) {
@@ -1100,8 +1122,14 @@ async function renderUsers(reload = false) {
       return;
     }
   }
+  renderSeatsLine();
   const me = cloud.getSession()?.user.id;
-  box.innerHTML = users.map((u) => {
+  const pending = seats.map((s) => `<div class="user-row">
+      <span class="who">Place en attente</span>
+      <span class="muted small">Créée le ${esc(seatDate(s.created_at))} · valable jusqu’au ${esc(seatDate(s.expires_at))}</span>
+      <div class="row-actions"><button type="button" class="link link-danger" data-act="cancel" data-id="${esc(s.id)}">Annuler</button></div>
+    </div>`).join('');
+  box.innerHTML = pending + users.map((u) => {
     const status = u.revoked ? 'Accès coupé' : u.neverSignedIn ? 'Pas encore connecté' : '';
     const actions = u.id === me ? '<span class="muted small">C’est toi</span>' : [
       `<button type="button" class="link" data-act="view" data-id="${esc(u.id)}">Voir la feuille</button>`,
@@ -1123,15 +1151,30 @@ function newCode() {
   return String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
 }
 
-function showCode(who, email, code) {
+function showCode(title, code, note) {
   $('#new-code').hidden = false;
-  $('#new-code-who').textContent = `${who} · ${email}`;
+  $('#new-code-who').textContent = title;
   $('#new-code-value').textContent = code;
+  $('#new-code-note').textContent = note;
   $('#new-code').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+async function cancelSeat(btn) {
+  await busy(btn, async () => {
+    try {
+      await cloud.cancelAccessCode(btn.dataset.id);
+      $('#new-code').hidden = true;
+      toast('Place annulée : ce code ne marche plus.');
+    } catch (err) {
+      toast(err.offline ? 'Pas de connexion.' : 'Annulation impossible pour l’instant.');
+    }
+  });
+  renderUsers(true);
 }
 
 let revokeArmed = null;
 async function userAction(btn) {
+  if (btn.dataset.act === 'cancel') return cancelSeat(btn);
   const u = users?.find((x) => x.id === btn.dataset.id);
   if (!u) return;
   const act = btn.dataset.act;
@@ -1148,7 +1191,7 @@ async function userAction(btn) {
       if (act === 'code') {
         const code = newCode();
         await cloud.setUserPassword(u.id, code);
-        showCode(u.name || u.email, u.email, code);
+        showCode(`${u.name || u.email} · ${u.email}`, code, 'C’est son nouveau mot de passe.');
         return;
       }
       if (act === 'revoke') await cloud.revokeUser(u.id);
@@ -1162,30 +1205,18 @@ async function userAction(btn) {
 }
 
 function bindAdmin() {
-  $('#inv-name').addEventListener('input', (e) => {
-    const el = e.target;
-    const pos = el.selectionStart;
-    el.value = el.value.toUpperCase();
-    el.setSelectionRange(pos, pos);
-  });
-  $('#invite-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const email = $('#inv-email').value.trim();
-    const name = $('#inv-name').value.trim();
+  $('#btn-add-seat').addEventListener('click', (e) => {
     const status = $('#invite-status');
-    busy(e.submitter ?? $('#invite-form button[type=submit]'), async () => {
-      status.textContent = 'Création du compte…';
+    busy(e.currentTarget, async () => {
+      status.textContent = '';
       $('#new-code').hidden = true;
-      const code = newCode();
       try {
-        await cloud.createAccount(email, name, code);
-        status.textContent = 'Compte créé. Donne à la personne son e-mail et ce code.';
-        showCode(name.toUpperCase() || email, email.toLowerCase(), code);
-        $('#inv-email').value = '';
-        $('#inv-name').value = '';
+        const { code, expiresAt } = await cloud.newAccessCode();
+        showCode('Code à donner à la personne', code,
+          `À sa première connexion, elle entre son e-mail et ce code. Valable jusqu’au ${seatDate(expiresAt)}.`);
         renderUsers(true);
       } catch (err) {
-        status.textContent = err.offline ? 'Pas de connexion.' : err.message;
+        status.textContent = err.offline ? 'Pas de connexion.' : 'Ajout impossible pour l’instant.';
       }
     });
   });

@@ -143,7 +143,20 @@ export async function signIn(email, password) {
     return getSession();
   } catch (err) {
     if (err.offline) throw new CloudError('Pas de connexion internet : réessaie quand tu as du réseau.', { offline: true });
-    throw new CloudError(AUTH_MESSAGES[err.message] ?? 'Connexion impossible pour le moment.', { status: err.status });
+    const out = new CloudError(AUTH_MESSAGES[err.message] ?? 'Connexion impossible pour le moment.', { status: err.status });
+    out.invalid = err.message === 'Invalid login credentials';
+    throw out;
+  }
+}
+
+// Première connexion : e-mail + code donné par l'admin. Le compte est créé, ce code devient le mot de passe.
+export async function claimAccess(email, code) {
+  try {
+    await call('/functions/v1/invite', { method: 'POST', body: { action: 'claim', email: email.trim(), code }, timeout: 30000 });
+  } catch (err) {
+    if (err.offline) throw new CloudError('Pas de connexion internet : réessaie quand tu as du réseau.', { offline: true });
+    const known = err.status === 400 || err.status === 429;
+    throw new CloudError(known ? err.message : 'Connexion impossible pour le moment.', { status: err.status });
   }
 }
 
@@ -210,8 +223,13 @@ async function adminAction(body) {
   return data;
 }
 
-export const listAccounts = async () => (await adminAction({ action: 'list' }))?.users ?? [];
-export const createAccount = (email, name, password) => adminAction({ action: 'create', email, name, password });
+// Comptes et places en attente (codes pas encore utilisés).
+export const listAccounts = async () => {
+  const data = await adminAction({ action: 'list' });
+  return { users: data?.users ?? [], codes: data?.codes ?? [] };
+};
+export const newAccessCode = () => adminAction({ action: 'newcode' });
+export const cancelAccessCode = (id) => adminAction({ action: 'cancelcode', id });
 export const setUserPassword = (userId, password) => adminAction({ action: 'password', userId, password });
 export const revokeUser = (userId) => adminAction({ action: 'revoke', userId });
 export const restoreUser = (userId) => adminAction({ action: 'restore', userId });
