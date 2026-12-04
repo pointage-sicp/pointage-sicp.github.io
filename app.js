@@ -45,6 +45,23 @@ const INSTALLED = navigator.standalone === true || matchMedia('(display-mode: st
 const IN_SAFARI_TAB = IS_IOS && !INSTALLED && !IN_FRAME;
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
 
+// Installation sur l'écran d'accueil. Android (Chrome) : la fenêtre d'installation du téléphone s'ouvre au bouton.
+// iPhone : aucun site ne peut s'installer seul, on montre les gestes à faire dans Safari.
+let installPrompt = null;
+let installDone = false;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  renderInstall();
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  installDone = true;
+  renderInstall();
+  const status = document.querySelector('#install-status');
+  if (status) status.textContent = 'C’est installé : ouvre Pointage depuis ton écran d’accueil.';
+});
+
 let state = { ...DEFAULTS };
 const ROUTES_KEY = 'pointage:routes';
 const readRoutes = () => { try { return JSON.parse(localStorage.getItem(ROUTES_KEY) ?? '{}'); } catch { return {}; } };
@@ -1482,8 +1499,64 @@ async function closeWelcome(saveFields) {
   if (saveFields) toast('C’est enregistré. Tu peux les changer dans Réglages.');
 }
 
+// --- Écran « Installe Pointage » : à chaque ouverture dans le navigateur d'un téléphone ----------------
+const INSTALL_SKIP = 'pointage:install-skip';
+const INSTALL_STEPS = {
+  ios: [
+    'Touche le bouton Partager (le carré avec une flèche vers le haut). Sur les iPhone récents, il est dans le menu « ⋯ » de Safari.',
+    'Fais défiler et choisis « Sur l’écran d’accueil ».',
+    'Touche « Ajouter », puis ouvre Pointage depuis sa nouvelle icône.',
+  ],
+  android: [
+    'Touche le menu ⋮ du navigateur, en haut à droite.',
+    'Choisis « Installer l’application » ou « Ajouter à l’écran d’accueil ».',
+    'Ouvre ensuite Pointage depuis sa nouvelle icône.',
+  ],
+};
+
+function wantsInstall() {
+  if (INSTALLED || IN_FRAME) return false;
+  if (new URLSearchParams(location.search).has('install')) return true;
+  let skipped = false;
+  try { skipped = sessionStorage.getItem(INSTALL_SKIP) === '1'; } catch { /* navigation privée */ }
+  return IS_TOUCH && !skipped;
+}
+
+function renderInstall() {
+  const box = $('#install');
+  if (!box || box.hidden) return;
+  $('#btn-install').hidden = !installPrompt;
+  const steps = installDone ? [] : IS_IOS ? INSTALL_STEPS.ios : installPrompt ? [] : INSTALL_STEPS.android;
+  $('#install-steps').innerHTML = steps.map((s) => `<li>${esc(s)}</li>`).join('');
+  $('#install-steps').hidden = !steps.length;
+}
+
+function bindInstall() {
+  $('#btn-install').addEventListener('click', async () => {
+    if (!installPrompt) return;
+    const prompt = installPrompt;
+    installPrompt = null;
+    prompt.prompt();
+    const { outcome } = await prompt.userChoice.catch(() => ({ outcome: 'dismissed' }));
+    if (outcome === 'accepted') {
+      installDone = true;
+      $('#install-status').textContent = 'C’est installé : ouvre Pointage depuis ton écran d’accueil.';
+    } else installPrompt = prompt;
+    renderInstall();
+  });
+  $('#install-skip').addEventListener('click', () => {
+    $('#install').hidden = true;
+    try { sessionStorage.setItem(INSTALL_SKIP, '1'); } catch { /* navigation privée */ }
+  });
+}
+
 async function init() {
   placeCredits();
+  bindInstall();
+  if (wantsInstall()) {
+    $('#install').hidden = false;
+    renderInstall();
+  }
   // Rien n'est cliquable tant que les lieux enregistrés ne sont pas relus : aucune sauvegarde ne peut écraser le mois.
   document.body.classList.add('loading');
   let loaded = { state: null, restoredFrom: null, recover: null, dbOk: true };

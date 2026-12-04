@@ -547,6 +547,7 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 .auth form { display: flex; flex-direction: column; gap: 16px; }
 .auth h1 { margin-top: 10px; }
 .auth .link { align-self: flex-start; }
+.install { z-index: 60; }
 body.locked { overflow: hidden; }
 body.locked .tabs, body.locked .credits, body.locked .topbar { visibility: hidden; }
 
