@@ -563,10 +563,10 @@ function setPdfLabel(label) {
 function resetPdf() {
   pending = null;
   exportArmed = null;
-  setPdfLabel('PDF du mois');
+  setPdfLabel('Partager mes pointages');
 }
 
-// Sur téléphone : feuille de partage (Enregistrer dans Fichiers, Mail…). Sinon : téléchargement.
+// Sur téléphone : fenêtre de partage du téléphone (Gmail, Messages, Snapchat, Fichiers…). Sinon : téléchargement.
 async function shareOrSave(blob, filename, type) {
   if (IS_TOUCH && !IN_FRAME && navigator.canShare) {
     const file = new File([blob], filename, { type });
@@ -616,11 +616,11 @@ async function downloadPdf() {
     const result = await shareOrSave(blob, filename, 'application/pdf');
     if (result === 'needs-tap') {
       pending = { blob, filename, key };
-      setPdfLabel('Partager le PDF');
-      toast('PDF prêt : touche « Partager le PDF »');
+      setPdfLabel('Partager maintenant');
+      toast('Feuille prête : touche « Partager maintenant »');
     } else {
       resetPdf();
-      if (result !== 'cancelled') toast('PDF prêt');
+      if (result === 'saved') toast('PDF du mois enregistré');
     }
   } catch (err) {
     resetPdf();

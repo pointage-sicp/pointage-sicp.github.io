@@ -200,7 +200,7 @@ h2 { font-size: 1.75rem; line-height: 1.15; }
 
 /* --- Boutons ---------------------------------------------------------------- */
 
-.actions-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.actions-pair { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
 .pose-bar { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: var(--radius); background: rgba(248, 211, 205, 0.35); border: 1px solid #e3aaa1; }
 .pose-count { margin: 0; font-weight: 500; color: var(--danger); }
 
