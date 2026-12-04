@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Pointage SICP</title>
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ebe7e1">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1a18">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Pointage">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600&family=Tinos:wght@400;700&family=Arimo:wght@400;700&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <span class="wordmark">Pointage</span>
+    <span class="head-progress" id="head-progress" title="Jours travaillés notés ce mois-ci"></span>
+  </header>
+
+  <main>
+    <!-- Aujourd'hui -->
+    <section id="view-today" class="view" aria-labelledby="today-title">
+      <button type="button" class="banner" id="safari-banner" hidden>
+        <strong>Tu es dans Safari, pas dans l’app.</strong>
+        <span>Les lieux notés ici restent dans Safari et n’apparaîtront pas dans l’app de l’écran d’accueil. Installe Pointage (Partager, puis « Sur l’écran d’accueil ») et note tes lieux depuis l’icône.</span>
+      </button>
+      <p class="date-line" id="today-date"></p>
+      <h1 id="today-title">Où es-tu aujourd’hui ?</h1>
+
+      <div class="answer" id="answer-card" data-state="work">
+        <div class="answer-body">
+          <span class="answer-label">Lieu du jour</span>
+          <strong id="answer-text">Pas encore noté</strong>
+        </div>
+        <svg class="answer-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg>
+        <button type="button" class="link" id="answer-edit">Modifier</button>
+      </div>
+
+      <div class="actions-pair" id="big-actions">
+        <button type="button" class="btn btn-outline" id="btn-write">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z" fill="none"/></svg>
+          Je l’écris
+        </button>
+        <button type="button" class="btn btn-primary" id="btn-gps">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.5" fill="none"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" fill="none"/></svg>
+          Ma position
+        </button>
+      </div>
+
+      <div class="recent" id="recent-wrap" hidden>
+        <p class="section-title">Tes lieux habituels</p>
+        <div class="chips" id="recent-chips"></div>
+      </div>
+
+      <div class="month">
+        <p class="month-line"><span id="progress-label">Décembre</span><span id="progress-text">0 sur 0</span></p>
+        <div class="bar" aria-hidden="true"><span id="progress-bar"></span></div>
+        <button type="button" class="link missing-link" id="missing-link" hidden></button>
+      </div>
+
+      <div class="note-row recover" id="recover-row" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" fill="none"/></svg>
+        <div>
+          <span id="recover-text"></span>
+          <div class="row-actions">
+            <button type="button" class="link" id="recover-yes">Les remettre</button>
+            <button type="button" class="link" id="recover-no">Ignorer</button>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="note-row" id="export-row" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M8 7.5l4-4 4 4M5.5 11v9.5h13V11" fill="none"/></svg>
+        <span>Pense à exporter une copie de tes lieux (Réglages, Exporter), à garder dans Fichiers ou iCloud.</span>
+      </button>
+      <button type="button" class="note-row" id="name-hint" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" fill="none"/></svg>
+        <span>Ajoute ton nom pour qu’il apparaisse sur la feuille.</span>
+      </button>
+    </section>
+
+    <!-- Ma feuille -->
+    <section id="view-sheet" class="view" hidden aria-labelledby="sheet-month">
+      <div class="month-nav">
+        <button type="button" class="round" id="prev-month" aria-label="Mois précédent">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none"/></svg>
+        </button>
+        <div class="month-title">
+          <h2 id="sheet-month"></h2>
+          <span id="sheet-progress"></span>
+        </div>
+        <button type="button" class="round" id="next-month" aria-label="Mois suivant">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none"/></svg>
+        </button>
+      </div>
+
+      <div class="sheet-scroll" id="sheet-scroll">
+        <div class="sheet-holder" id="sheet-holder"></div>
+      </div>
+      <p class="hint-text" id="sheet-hint">Touche une journée pour changer son lieu.</p>
+
+      <div class="pose-bar" id="pose-bar" hidden>
+        <p class="pose-count" id="pose-count"></p>
+        <div class="actions-pair">
+          <button type="button" class="btn btn-outline" id="pose-absence">Absence</button>
+          <button type="button" class="btn btn-outline" id="pose-cp">Congé payé</button>
+        </div>
+        <div class="actions-pair">
+          <button type="button" class="btn btn-outline" id="pose-remove">Retirer</button>
+          <button type="button" class="btn btn-outline" id="pose-cancel">Annuler</button>
+        </div>
+      </div>
+      <button type="button" class="btn btn-outline" id="btn-pose">Poser absence ou congé</button>
+
+      <div class="actions-pair">
+        <button type="button" class="btn btn-outline" id="btn-zoom">Agrandir</button>
+        <button type="button" class="btn btn-primary" id="btn-pdf">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" fill="none"/></svg>
+          <span>PDF du mois</span>
+        </button>
+      </div>
+
+      <div class="missing" id="missing">
+        <p class="section-title" id="missing-title"></p>
+        <div class="chips" id="missing-chips"></div>
+      </div>
+    </section>
+
+    <!-- Réglages -->
+    <!-- Mes déplacements -->
+    <section id="view-travel" class="view" hidden aria-labelledby="travel-month">
+      <div class="month-nav">
+        <button type="button" class="round" id="t-prev-month" aria-label="Mois précédent">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none"/></svg>
+        </button>
+        <div class="month-title">
+          <h2 id="travel-month"></h2>
+          <span>Indemnités de déplacement</span>
+        </div>
+        <button type="button" class="round" id="t-next-month" aria-label="Mois suivant">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none"/></svg>
+        </button>
+      </div>
+
+      <div class="travel-block">
+        <p class="section-title">Déplacements du mois</p>
+        <div id="travel"></div>
+      </div>
+
+      <div class="travel-total">
+        <span class="answer-label">Total de tous les déplacements</span>
+        <strong id="travel-total">0,00 €</strong>
+        <span class="muted small" id="travel-total-detail"></span>
+      </div>
+
+    </section>
+
+    <section id="view-settings" class="view" hidden aria-labelledby="settings-title">
+      <h2 id="settings-title">Réglages</h2>
+
+      <label class="field">
+        <span>Nom sur la feuille</span>
+        <input id="set-name" class="caps" autocomplete="name" autocapitalize="characters" enterkeyhint="done" placeholder="NOM Prénom">
+      </label>
+
+      <label class="field">
+        <span>Adresse de départ (calcul des déplacements)</span>
+        <input id="set-home" autocomplete="street-address" enterkeyhint="done" placeholder="N°, rue, code postal, ville">
+      </label>
+
+      <div class="group">
+        <p class="section-title">Rappel de <span id="rem-hour">11 h</span></p>
+        <label class="field">
+          <span>Heure du rappel</span>
+          <input type="time" id="set-time" value="11:00" step="300">
+        </label>
+        <a class="btn btn-primary" id="btn-gcal" href="https://calendar.google.com/" target="_blank" rel="noopener">Activer mes rappels dans Google Agenda</a>
+        <p class="muted">Du lundi au vendredi, sauf jours fériés : touche « Enregistrer » dans Google Agenda. Si tu changes l’heure, supprime l’ancien rappel et touche à nouveau le bouton. Quand tu ouvres l’app après l’heure, la question s’affiche toute seule.</p>
+      </div>
+
+      <div class="group">
+        <p class="section-title">Sauvegarde</p>
+        <p class="muted" id="save-status">Chaque lieu est enregistré dès que tu le valides.</p>
+        <div class="actions-pair">
+          <button type="button" class="btn btn-outline" id="btn-export">Exporter</button>
+          <button type="button" class="btn btn-outline" id="btn-import">Importer</button>
+        </div>
+        <p class="muted small" id="export-status"></p>
+        <input type="file" id="import-file" accept="application/json,.json" hidden>
+      </div>
+
+      <div class="group" id="snap-group" hidden>
+        <p class="section-title">Copies datées</p>
+        <p class="muted">Remet les lieux d’une copie datée. Les jours déjà notés ne sont pas remplacés.</p>
+        <select id="snap-select" aria-label="Copie datée"></select>
+        <button type="button" class="btn btn-outline" id="btn-restore">Remettre les lieux de cette copie</button>
+      </div>
+
+      <div class="group" id="ios-card" hidden>
+        <p class="section-title">Sur iPhone</p>
+        <ol class="steps">
+          <li>Dans Safari, touche Partager puis « Sur l’écran d’accueil ». Ouvre ensuite Pointage depuis son icône.</li>
+          <li>Touche « Ma position » une première fois et autorise la localisation.</li>
+          <li>Au rappel de 11 h, ouvre Pointage depuis son icône : la question s’affiche toute seule. N’utilise pas Safari pour noter, ses données sont séparées de celles de l’app.</li>
+        </ol>
+      </div>
+
+      <div class="group">
+        <p class="section-title">Effacer mes lieux</p>
+        <p class="muted">Supprime tous les lieux notés sur ce téléphone.</p>
+        <button type="button" class="btn btn-outline btn-danger" id="btn-reset">Effacer…</button>
+      </div>
+    </section>
+  </main>
+
+  <p class="credits"><span>Application créée par Nathan Aubert</span><span>Version 2.0</span></p>
+
+  <nav class="tabs" aria-label="Navigation">
+    <button type="button" data-view="today" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21z" fill="none"/><circle cx="12" cy="9.5" r="2.3" fill="none"/></svg>
+      <span>Aujourd’hui</span>
+    </button>
+    <button type="button" data-view="sheet">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5" fill="none"/><path d="M3.5 9.5h17M9 9.5v10M14.5 9.5v10" fill="none"/></svg>
+      <span>Ma feuille</span>
+    </button>
+    <button type="button" data-view="travel">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 15.5l1.6-5a2 2 0 0 1 1.9-1.4h10a2 2 0 0 1 1.9 1.4l1.6 5v3h-17z" fill="none"/><circle cx="7.5" cy="15.5" r="1.3" fill="none"/><circle cx="16.5" cy="15.5" r="1.3" fill="none"/><path d="M5 18.5v1.5M19 18.5v1.5" fill="none"/></svg>
+      <span>Mes déplacements</span>
+    </button>
+    <button type="button" data-view="settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none"/><circle cx="16" cy="7" r="2" fill="none"/><circle cx="10" cy="17" r="2" fill="none"/></svg>
+      <span>Réglages</span>
+    </button>
+  </nav>
+
+  <dialog id="ask" aria-labelledby="ask-title">
+    <form id="ask-form">
+      <div class="grabber" aria-hidden="true"></div>
+      <p class="date-line" id="ask-date"></p>
+      <h2 id="ask-title">Où es-tu ?</h2>
+      <button type="button" class="btn btn-primary wide" id="ask-gps">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.5" fill="none"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" fill="none"/></svg>
+        Utiliser ma position
+      </button>
+      <div class="or"><span>ou écris-le</span></div>
+      <input id="ask-input" maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" enterkeyhint="done" placeholder="Caen, Vire, La Hague…" aria-label="Lieu">
+      <div class="chips" id="ask-chips"></div>
+      <button type="button" class="link more-toggle" id="ask-more" aria-expanded="false" aria-controls="ask-extra">+ Chantier et heures</button>
+      <div class="ask-extra" id="ask-extra" hidden>
+        <label class="field"><span>Chantier</span>
+          <input id="ask-chantier" maxlength="40" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="next">
+        </label>
+        <label class="field"><span>Heures</span>
+          <input id="ask-heures" maxlength="20" autocomplete="off" inputmode="text" enterkeyhint="done" placeholder="7 h 75">
+        </label>
+      </div>
+      <p id="ask-status" class="status" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button type="button" class="link" id="ask-clear">Vider</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-outline" id="ask-cancel">Annuler</button>
+        <button type="submit" class="btn btn-primary">Valider</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="welcome" aria-labelledby="welcome-title">
+    <form id="welcome-form">
+      <div class="grabber" aria-hidden="true"></div>
+      <h2 id="welcome-title">Bienvenue sur Pointage</h2>
+      <p class="muted">Chaque jour, note où tu travailles : ta feuille de pointage et tes indemnités de déplacement se remplissent toutes seules.</p>
+      <p class="muted">Pour commencer, indique ton nom et ton prénom en majuscules, puis l’adresse d’où tu pars pour tes déplacements.</p>
+      <label class="field">
+        <span>NOM Prénom (en majuscules)</span>
+        <input id="w-name" class="caps" autocomplete="name" autocapitalize="characters" enterkeyhint="next" placeholder="DUPONT JEAN">
+      </label>
+      <label class="field">
+        <span>Adresse de départ</span>
+        <input id="w-home" autocomplete="street-address" enterkeyhint="done" placeholder="N°, rue, code postal, ville">
+      </label>
+      <div class="group">
+        <p class="section-title">Conseil : active ton rappel</p>
+        <p class="muted">Google Agenda te rappellera de noter ton lieu, du lundi au vendredi sauf jours fériés. Choisis l’heure, touche le bouton, puis « Enregistrer ».</p>
+        <div class="actions-pair">
+          <label class="field"><input type="time" id="w-time" value="11:00" step="300" aria-label="Heure du rappel"></label>
+          <a class="btn btn-outline" id="w-gcal" href="https://calendar.google.com/" target="_blank" rel="noopener">Google Agenda</a>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-outline" id="w-later">Plus tard</button>
+        <span class="spacer"></span>
+        <button type="submit" class="btn btn-primary">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="print-area" aria-hidden="true"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
