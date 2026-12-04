@@ -857,7 +857,7 @@ function handleDeepLink() {
 function autoAsk() {
   const now = new Date();
   const key = localISO(now);
-  if (locked || viewing || $('#ask').open || state.places[key] || askedAt) return;
+  if (locked || entering || viewing || $('#ask').open || $('#welcome').open || state.places[key] || askedAt) return;
   if (!isReminderWindow(state.reminder, now)) return;
   askedAt = Date.now();
   openAsk(key);
@@ -1027,22 +1027,30 @@ function hideAuth() {
 }
 
 // Connecté : on rattache les données au compte, on synchronise, puis l'app reprend son cours normal.
+// Un compte qui arrive sur ce téléphone sans NOM Prénom (nouveau compte) voit d'abord la bienvenue.
+let entering = false;
 async function enterApp() {
   hideAuth();
   const uid = cloud.getSession()?.user.id;
   if (!uid) return showAuth();
-  if (state.owner !== uid) {
-    await claimOwner(uid);
-    renderAll();
-    toast('Synchronisation de ton compte…');
-    await syncNow();
-    renderAll();
-  } else {
-    syncNow();
+  const newHere = state.owner !== uid;
+  entering = true;
+  try {
+    if (newHere) {
+      await claimOwner(uid);
+      renderAll();
+      toast('Synchronisation de ton compte…');
+      await syncNow();
+      renderAll();
+    } else {
+      syncNow();
+    }
+  } finally {
+    entering = false;
   }
   renderAccount();
   if (!handleDeepLink()) {
-    if (!state.welcomed) showWelcome();
+    if (!state.welcomed || (newHere && !state.name)) showWelcome();
     else autoAsk();
   }
 }
