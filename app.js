@@ -1522,18 +1522,27 @@ function wantsInstall() {
   return IS_TOUCH && !skipped;
 }
 
+let installSteps = false; // gestes affichés : iPhone, ou Android sans fenêtre d'installation disponible
 function renderInstall() {
   const box = $('#install');
   if (!box || box.hidden) return;
-  $('#btn-install').hidden = !installPrompt;
-  const steps = installDone ? [] : IS_IOS ? INSTALL_STEPS.ios : installPrompt ? [] : INSTALL_STEPS.android;
+  $('#btn-install').hidden = installDone || installSteps;
+  const steps = installDone || !installSteps ? [] : IS_IOS ? INSTALL_STEPS.ios : INSTALL_STEPS.android;
   $('#install-steps').innerHTML = steps.map((s) => `<li>${esc(s)}</li>`).join('');
   $('#install-steps').hidden = !steps.length;
 }
 
 function bindInstall() {
   $('#btn-install').addEventListener('click', async () => {
-    if (!installPrompt) return;
+    if (!installPrompt) {
+      // iPhone : Apple ne permet à aucun site de s'installer en un toucher. Ailleurs : navigateur sans fenêtre d'installation.
+      installSteps = true;
+      $('#install-status').textContent = IS_IOS
+        ? 'Sur iPhone, Apple ne permet pas l’installation en un toucher. Fais ces 3 gestes dans Safari :'
+        : 'Ton navigateur n’ouvre pas la fenêtre d’installation. Fais ces 3 gestes :';
+      renderInstall();
+      return;
+    }
     const prompt = installPrompt;
     installPrompt = null;
     prompt.prompt();
