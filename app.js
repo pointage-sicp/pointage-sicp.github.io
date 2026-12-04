@@ -940,11 +940,12 @@ function syncNow() {
         }
       }
       if (first && rows.length) toast(`Compte synchronisé : ${plural(rows.length, 'jour reçu', 'jours reçus')}.`);
-      cloud.checkAdmin().then(() => { if (currentView() === 'settings') renderSettings(); }).catch(() => {});
     } catch (err) {
       syncError = err;
       if (err.auth && !cloud.getSession()) showAuth({ message: err.message });
     } finally {
+      // Rôle admin vérifié même si la synchro a échoué : l'espace admin ne dépend pas des jours.
+      if (cloud.getSession()) cloud.checkAdmin().then(() => { if (currentView() === 'settings') renderSettings(); }).catch(() => {});
       syncing = null;
       renderAccount();
       if (syncAgain) {
