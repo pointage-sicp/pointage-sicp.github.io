@@ -9,8 +9,10 @@ import {
   cityKey, isCoordinates, monthTravel, totalTravel, geocode, routeKm,
 } from './travel.js';
 import {
-  loadSaved, persist, askPersistentStorage, makeBackup, readBackup, mergeImport, listSnapshots,
+  loadSaved, persist, askPersistentStorage, makeBackup, readBackup, mergeImport, listSnapshots, clearSnapshots,
 } from './store.js';
+import * as cloud from './cloud.js';
+import { pendingRows, markSynced, applyRows, nextCursor, stateFromRows } from './sync.js';
 
 const DEFAULTS = {
   places: {},
@@ -25,6 +27,10 @@ const DEFAULTS = {
   deleted: {},
   clearedAt: 0,
   savedAt: 0,
+  owner: null, // compte à qui appartiennent ces données
+  synced: {}, // dernière version connue du serveur, jour par jour
+  syncCursor: null, // heure serveur de la dernière ligne reçue ; null = première synchro à faire
+  profileDirty: false, // nom ou adresse changés, à envoyer
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -46,6 +52,7 @@ let routes = readRoutes(); // { _home: adresse, home: {lat, lon}, city-key: km a
 let routing = false;
 
 function writeRoutes() {
+  if (viewing) return; // distances d'un autre utilisateur : gardées en mémoire seulement
   try { localStorage.setItem(ROUTES_KEY, JSON.stringify(routes)); } catch { /* stockage plein : recalcul plus tard */ }
 }
 
@@ -139,6 +146,10 @@ let saveChain = Promise.resolve();
 let mergeDbOnNextSave = false; // IndexedDB illisible au démarrage : fusionner avec sa copie à la prochaine sauvegarde
 let askedAt = 0; // question automatique déjà posée dans cette session
 let hiddenAt = 0;
+let locked = false; // écran de connexion affiché
+let viewing = null; // admin : profil dont on consulte la feuille
+let ownState = null; // ma feuille, gardée de côté pendant ce temps
+let ownRecover = null;
 
 // --- Utilitaires -------------------------------------------------------------
 
@@ -161,18 +172,45 @@ function toast(message) {
 }
 
 // Les sauvegardes passent une par une, dans l'ordre : deux saisies rapprochées ne se marchent pas dessus.
-function save() {
+// Chaque sauvegarde sur le téléphone est suivie d'un envoi vers le compte (dès qu'il y a du réseau).
+function save({ sync = true } = {}) {
+  if (viewing) return saveViewing();
+  const s = state;
   const run = saveChain.then(async () => {
-    lastSave = await persist(state, { mergeDb: mergeDbOnNextSave });
-    if (mergeDbOnNextSave && lastSave.places) state.places = { ...lastSave.places };
+    lastSave = await persist(s, { mergeDb: mergeDbOnNextSave });
+    if (mergeDbOnNextSave && lastSave.places) s.places = { ...lastSave.places };
     mergeDbOnNextSave = false;
-    state.savedAt = lastSave.savedAt;
+    s.savedAt = lastSave.savedAt;
     renderSaveStatus();
     return lastSave;
   });
   saveChain = run.catch(() => {});
+  if (sync) run.then(() => scheduleSync(), () => {});
   return run;
 }
+
+// Admin sur la feuille d'un autre : rien n'est gardé sur ce téléphone, tout part directement dans son compte.
+async function saveViewing() {
+  const s = state;
+  const rows = pendingRows(s, viewing.id);
+  let ok = true;
+  try {
+    if (rows.length) await cloud.pushDays(rows);
+    markSynced(s, rows);
+    if (s.profileDirty) {
+      await cloud.updateProfile(viewing.id, { name: s.name, home_address: s.homeAddress });
+      s.profileDirty = false;
+    }
+  } catch {
+    ok = false;
+  }
+  s.savedAt = Date.now();
+  return { ok, local: ok, db: ok, savedAt: s.savedAt, count: Object.keys(s.places).length, places: s.places };
+}
+
+const saveFailText = (what) => (viewing
+  ? 'Pas envoyé : vérifie la connexion, puis recommence.'
+  : `${what}, mais l’enregistrement a échoué. Exporte une copie dans Réglages.`);
 
 // --- Onglets -----------------------------------------------------------------
 
@@ -209,7 +247,7 @@ const recoverDays = () => (recover?.days ?? []).filter((d) => !state.places[d] &
 
 function needsExportReminder(now) {
   const count = Object.keys(state.places).length;
-  if (!count || IN_FRAME) return false;
+  if (!count || IN_FRAME || viewing) return false;
   const days = (now - (state.lastExport || 0)) / 86400000;
   return (now.getDay() === 5 && days > 7) || days > 30;
 }
@@ -340,7 +378,7 @@ async function setPlace(date, value) {
   if (!$('#view-sheet').hidden) renderSheet();
   ensureRoutes();
   if (!result.ok) {
-    toast('Lieu noté, mais l’enregistrement a échoué. Exporte une copie dans Réglages.');
+    toast(saveFailText('Lieu noté'));
     return;
   }
   if (v) {
@@ -479,7 +517,7 @@ async function applyLeave(kind) {
   renderSheet();
   renderToday();
   const what = { absence: 'Absence posée', cp: 'Congé payé posé' }[kind] ?? 'Retiré';
-  toast(result.ok ? `${what} : ${plural(days.length, 'jour', 'jours')}. Enregistré.` : 'Enregistrement échoué. Exporte une copie dans Réglages.');
+  toast(result.ok ? `${what} : ${plural(days.length, 'jour', 'jours')}. Enregistré.` : saveFailText('Noté'));
 }
 
 function moveMonth(delta, render = renderSheet) {
@@ -654,7 +692,10 @@ function renderSettings() {
   renderReminder();
   $('#ios-card').hidden = !IS_IOS || IN_FRAME;
   renderSaveStatus();
+  renderAccount();
+  if (viewing) return;
   renderSnapshots();
+  if (cloud.getSession()?.admin) renderUsers();
 }
 
 async function exportBackup() {
@@ -698,6 +739,7 @@ async function importBackup(file) {
     state.leaves = { ...leaves, ...(state.leaves ?? {}) };
     if (!state.name && name) state.name = name;
     if (!state.homeAddress && homeAddress) state.homeAddress = homeAddress;
+    state.profileDirty = true;
     state.details = { ...details, ...(state.details ?? {}) }; // le téléphone garde ses propres saisies
     await mergeInto(places, 'Copie importée');
   } catch (err) {
@@ -798,10 +840,446 @@ function handleDeepLink() {
 function autoAsk() {
   const now = new Date();
   const key = localISO(now);
-  if ($('#ask').open || state.places[key] || askedAt) return;
+  if (locked || viewing || $('#ask').open || state.places[key] || askedAt) return;
   if (!isReminderWindow(state.reminder, now)) return;
   askedAt = Date.now();
   openAsk(key);
+}
+
+// --- Compte : synchronisation ---------------------------------------------------
+
+let syncTimer = null;
+let syncing = null;
+let syncAgain = false;
+let lastSyncAt = 0;
+let syncError = null;
+
+function currentView() {
+  return Object.keys(VIEWS).find((k) => !$(`#view-${k}`).hidden) ?? 'today';
+}
+
+function renderAll() {
+  renderToday();
+  const v = currentView();
+  if (v === 'sheet') renderSheet();
+  else if (v === 'travel') renderTravelView();
+  else if (v === 'settings') renderSettings();
+}
+
+function scheduleSync(delay = 1500) {
+  if (viewing || locked || !cloud.getSession()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncNow, delay);
+}
+
+// Nom et adresse : à la première synchro, le téléphone garde ce qu'il a et le compte complète ce qui manque.
+async function syncProfile(s, uid, first) {
+  if (!first && s.profileDirty) {
+    await cloud.updateProfile(uid, { name: s.name, home_address: s.homeAddress });
+    s.profileDirty = false;
+    return false;
+  }
+  const p = await cloud.getProfile(uid);
+  if (!p) return false;
+  const remote = { name: p.name ?? '', homeAddress: p.home_address ?? '' };
+  const before = `${s.name}|${s.homeAddress}`;
+  if (first) {
+    if (!s.name && remote.name) s.name = remote.name;
+    if (!s.homeAddress && remote.homeAddress) s.homeAddress = remote.homeAddress;
+    if (s.name !== remote.name || s.homeAddress !== remote.homeAddress) {
+      await cloud.updateProfile(uid, { name: s.name, home_address: s.homeAddress });
+    }
+  } else {
+    s.name = remote.name;
+    s.homeAddress = remote.homeAddress;
+  }
+  s.profileDirty = false;
+  return before !== `${s.name}|${s.homeAddress}`;
+}
+
+// Envoie ce qui a changé sur le téléphone, puis reçoit ce qui a changé ailleurs (autre téléphone, admin).
+// Première synchro : le compte fait foi pour les jours qu'il connaît, les autres jours du téléphone y sont ajoutés.
+function syncNow() {
+  if (viewing || locked) return Promise.resolve();
+  if (syncing) {
+    syncAgain = true;
+    return syncing;
+  }
+  const session = cloud.getSession();
+  if (!session) return Promise.resolve();
+  const uid = session.user.id;
+  const s = state;
+  syncing = (async () => {
+    renderAccount();
+    try {
+      const first = s.syncCursor == null;
+      let out = first ? [] : pendingRows(s, uid);
+      if (out.length) {
+        await cloud.pushDays(out);
+        markSynced(s, out);
+      }
+      // Marge de 10 s : une ligne écrite au même moment ailleurs n'est pas manquée.
+      const since = first ? null : new Date(Date.parse(s.syncCursor) - 10000).toISOString();
+      const rows = await cloud.pullDays(uid, since);
+      const changed = applyRows(s, rows, { force: first });
+      s.syncCursor = nextCursor(s.syncCursor, rows) ?? s.syncCursor ?? new Date(0).toISOString();
+      out = pendingRows(s, uid);
+      if (out.length) {
+        await cloud.pushDays(out);
+        markSynced(s, out);
+      }
+      const profileChanged = await syncProfile(s, uid, first);
+      if (profileChanged) syncRoutesHome();
+      lastSyncAt = Date.now();
+      syncError = null;
+      if (state === s) {
+        await save({ sync: false });
+        if (changed || profileChanged) {
+          renderAll();
+          ensureRoutes();
+        }
+      }
+      if (first && rows.length) toast(`Compte synchronisé : ${plural(rows.length, 'jour reçu', 'jours reçus')}.`);
+      cloud.checkAdmin().then(() => { if (currentView() === 'settings') renderSettings(); }).catch(() => {});
+    } catch (err) {
+      syncError = err;
+      if (err.auth && !cloud.getSession()) showAuth({ message: err.message });
+    } finally {
+      syncing = null;
+      renderAccount();
+      if (syncAgain) {
+        syncAgain = false;
+        scheduleSync(500);
+      }
+    }
+  })();
+  return syncing;
+}
+
+function renderAccount() {
+  const s = cloud.getSession();
+  const group = $('#account-group');
+  if (!group) return;
+  group.hidden = !s;
+  $('#admin-group').hidden = !s?.admin;
+  if (!s) return;
+  $('#account-line').textContent = `Connecté : ${s.user.email}`;
+  const mine = ownState ?? state;
+  const waiting = pendingRows(mine, s.user.id).length;
+  const wait = waiting ? ` ${plural(waiting, 'jour attend', 'jours attendent')} d’être envoyé${waiting > 1 ? 's' : ''}.` : '';
+  let text;
+  if (syncing) text = 'Synchronisation…';
+  else if (syncError?.offline) text = `Pas de connexion : envoi dès que le réseau revient.${wait}`;
+  else if (syncError) text = `Synchronisation impossible pour l’instant. Nouvel essai automatique.${wait}`;
+  else if (lastSyncAt) text = `Tes jours sont dans ton compte (à jour ${whenLabel(lastSyncAt)}).${wait}`;
+  else text = mine.syncCursor == null ? 'Première synchronisation en attente de connexion.' : `En attente de synchronisation.${wait}`;
+  $('#sync-status').textContent = text;
+}
+
+// Le compte qui se connecte reprend les données du téléphone ; un autre compte repart d'une feuille vide.
+async function claimOwner(uid) {
+  if (state.owner === uid) return;
+  if (state.owner) {
+    state = { ...DEFAULTS, reminder: state.reminder, clearedAt: Date.now(), places: {}, leaves: {}, details: {}, deleted: {}, synced: {} };
+    recover = null;
+    await clearSnapshots().catch(() => {});
+    $('#recover-row').hidden = true;
+  }
+  state.owner = uid;
+  state.synced = {};
+  state.syncCursor = null;
+  await save({ sync: false });
+}
+
+// --- Compte : connexion -----------------------------------------------------------
+
+const LINK_ERRORS = {
+  otp_expired: 'Ce lien a expiré ou a déjà servi. Demande une nouvelle invitation, ou touche « Mot de passe oublié ».',
+};
+
+function showAuth({ link = null, message = '' } = {}) {
+  locked = true;
+  for (const d of $$('dialog[open]')) d.close();
+  document.body.classList.add('locked');
+  $('#auth').hidden = false;
+  const s = cloud.getSession();
+  const pw = s?.needsPassword;
+  $('#login-form').hidden = Boolean(pw);
+  $('#pw-form').hidden = !pw;
+  if (pw) {
+    const recovery = pw === 'recovery';
+    $('#pw-title').textContent = recovery ? 'Nouveau mot de passe' : 'Bienvenue';
+    $('#pw-intro').textContent = recovery
+      ? 'Choisis ton nouveau mot de passe.'
+      : `Ton compte est prêt (${s.user.email}). Choisis ton mot de passe : il te servira à te connecter.`;
+    $('#pw-new').focus();
+  }
+  $('#auth-status').textContent = message || (link?.error ? (LINK_ERRORS[link.error] ?? 'Ce lien ne fonctionne pas. Demande une nouvelle invitation.') : '');
+}
+
+function hideAuth() {
+  locked = false;
+  document.body.classList.remove('locked');
+  $('#auth').hidden = true;
+  $('#auth-status').textContent = '';
+}
+
+// Connecté : on rattache les données au compte, on synchronise, puis l'app reprend son cours normal.
+async function enterApp() {
+  hideAuth();
+  const uid = cloud.getSession()?.user.id;
+  if (!uid) return showAuth();
+  if (state.owner !== uid) {
+    await claimOwner(uid);
+    renderAll();
+    toast('Synchronisation de ton compte…');
+    await syncNow();
+    renderAll();
+  } else {
+    syncNow();
+  }
+  renderAccount();
+  if (!handleDeepLink()) {
+    if (!state.welcomed) showWelcome();
+    else autoAsk();
+  }
+}
+
+async function busy(btn, fn) {
+  btn.disabled = true;
+  try {
+    return await fn();
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+let logoutArmedAt = 0;
+async function logout() {
+  const uid = cloud.getSession()?.user.id;
+  await syncNow();
+  const waiting = uid ? pendingRows(state, uid).length : 0;
+  if (waiting && Date.now() - logoutArmedAt > 5000) {
+    logoutArmedAt = Date.now();
+    toast(`${plural(waiting, 'jour n’est pas encore envoyé', 'jours ne sont pas encore envoyés')} (pas de connexion). Touche encore pour te déconnecter quand même.`);
+    return;
+  }
+  logoutArmedAt = 0;
+  await cloud.signOut();
+  lastSyncAt = 0;
+  syncError = null;
+  showAuth({ message: 'Tu es déconnecté.' });
+}
+
+function bindAccount() {
+  $('#login-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const status = $('#auth-status');
+    busy(e.submitter ?? $('#login-form button[type=submit]'), async () => {
+      status.textContent = 'Connexion…';
+      try {
+        await cloud.signIn($('#login-email').value, $('#login-password').value);
+        $('#login-password').value = '';
+        await enterApp();
+      } catch (err) {
+        status.textContent = err.message;
+      }
+    });
+  });
+  $('#login-forgot').addEventListener('click', (e) => {
+    const email = $('#login-email').value.trim();
+    const status = $('#auth-status');
+    if (!email) {
+      status.textContent = 'Écris ton e-mail ci-dessus, puis touche à nouveau « Mot de passe oublié ».';
+      $('#login-email').focus();
+      return;
+    }
+    busy(e.currentTarget, async () => {
+      try {
+        await cloud.sendReset(email);
+        status.textContent = 'Si ce compte existe, un e-mail vient de partir : ouvre le lien qu’il contient.';
+      } catch (err) {
+        status.textContent = err.status === 429 ? 'Trop de demandes : réessaie dans une heure.' : err.offline ? 'Pas de connexion internet.' : 'Envoi impossible pour le moment.';
+      }
+    });
+  });
+  $('#pw-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const status = $('#auth-status');
+    const pw = $('#pw-new').value;
+    if (pw.length < 8) {
+      status.textContent = 'Il faut au moins 8 caractères.';
+      return;
+    }
+    if (pw !== $('#pw-again').value) {
+      status.textContent = 'Les deux mots de passe ne sont pas identiques.';
+      return;
+    }
+    busy(e.submitter ?? $('#pw-form button[type=submit]'), async () => {
+      status.textContent = 'Enregistrement…';
+      try {
+        await cloud.setPassword(pw);
+        $('#pw-new').value = '';
+        $('#pw-again').value = '';
+        toast(IN_SAFARI_TAB ? 'Mot de passe enregistré. Installe maintenant l’app sur l’écran d’accueil et connecte-toi dedans.' : 'Mot de passe enregistré.');
+        await enterApp();
+      } catch (err) {
+        if (err.auth || err.status === 403) {
+          await cloud.signOut();
+          showAuth({ message: 'Ce lien n’est plus valable. Connecte-toi, ou touche « Mot de passe oublié ».' });
+        } else {
+          status.textContent = err.offline ? 'Pas de connexion internet.'
+            : err.status === 422 ? 'Mot de passe refusé : choisis-en un plus long ou différent.' : 'Enregistrement impossible pour le moment.';
+        }
+      }
+    });
+  });
+  $('#btn-logout').addEventListener('click', logout);
+  bindAdmin();
+}
+
+// --- Espace admin ---------------------------------------------------------------------
+
+let users = null; // liste chargée : [{ id, email, name, home_address, invited, revoked }]
+
+async function loadUsers() {
+  const [profiles, accounts] = await Promise.all([cloud.listProfiles(), cloud.listAccounts().catch(() => [])]);
+  const byId = Object.fromEntries(accounts.map((a) => [a.id, a]));
+  users = profiles.map((p) => ({ ...p, ...(byId[p.id] ?? {}) }));
+}
+
+async function renderUsers(reload = false) {
+  const box = $('#users');
+  if (reload || !users) {
+    box.innerHTML = '<p class="muted small">Chargement…</p>';
+    try {
+      await loadUsers();
+    } catch (err) {
+      box.innerHTML = `<p class="muted small">${esc(err.offline ? 'Pas de connexion : liste indisponible.' : 'Liste indisponible pour l’instant.')}</p>`;
+      return;
+    }
+  }
+  const me = cloud.getSession()?.user.id;
+  box.innerHTML = users.map((u) => {
+    const status = u.revoked ? 'Accès coupé' : u.invited ? 'Invitation envoyée, pas encore ouverte' : '';
+    const actions = u.id === me ? '<span class="muted small">C’est toi</span>' : [
+      `<button type="button" class="link" data-act="view" data-id="${esc(u.id)}">Voir la feuille</button>`,
+      u.invited && !u.revoked ? `<button type="button" class="link" data-act="reinvite" data-id="${esc(u.id)}">Renvoyer l’invitation</button>` : '',
+      u.revoked
+        ? `<button type="button" class="link" data-act="restore" data-id="${esc(u.id)}">Rendre l’accès</button>`
+        : `<button type="button" class="link link-danger" data-act="revoke" data-id="${esc(u.id)}">Couper l’accès</button>`,
+    ].join('');
+    return `<div class="user-row">
+      <span class="who">${esc(u.name || u.email || 'Sans nom')}</span>
+      <span class="muted small">${esc(u.email ?? '')}${status ? ` · <span class="tag">${esc(status)}</span>` : ''}</span>
+      <div class="row-actions">${actions}</div>
+    </div>`;
+  }).join('') || '<p class="muted small">Aucun utilisateur.</p>';
+}
+
+let revokeArmed = null;
+async function userAction(btn) {
+  const u = users?.find((x) => x.id === btn.dataset.id);
+  if (!u) return;
+  const act = btn.dataset.act;
+  if (act === 'view') return enterViewing(u);
+  if (act === 'revoke' && revokeArmed !== u.id) {
+    revokeArmed = u.id;
+    btn.textContent = 'Toucher encore pour couper';
+    setTimeout(() => { if (revokeArmed === u.id) { revokeArmed = null; renderUsers(); } }, 5000);
+    return;
+  }
+  revokeArmed = null;
+  await busy(btn, async () => {
+    try {
+      if (act === 'revoke') await cloud.revokeUser(u.id);
+      if (act === 'restore') await cloud.restoreUser(u.id);
+      if (act === 'reinvite') await cloud.inviteUser(u.email, u.name);
+      toast({ revoke: `Accès coupé pour ${u.name || u.email}. Ses jours sont gardés.`, restore: `Accès rendu à ${u.name || u.email}.`, reinvite: `Invitation renvoyée à ${u.email}.` }[act]);
+    } catch (err) {
+      toast(err.offline ? 'Pas de connexion.' : err.message);
+    }
+  });
+  renderUsers(true);
+}
+
+function bindAdmin() {
+  $('#inv-name').addEventListener('input', (e) => {
+    const el = e.target;
+    const pos = el.selectionStart;
+    el.value = el.value.toUpperCase();
+    el.setSelectionRange(pos, pos);
+  });
+  $('#invite-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const email = $('#inv-email').value.trim();
+    const name = $('#inv-name').value.trim();
+    const status = $('#invite-status');
+    busy(e.submitter ?? $('#invite-form button[type=submit]'), async () => {
+      status.textContent = 'Envoi…';
+      try {
+        await cloud.inviteUser(email, name);
+        status.textContent = `Invitation envoyée à ${email}. Le lien reste valable 24 h.`;
+        $('#inv-email').value = '';
+        $('#inv-name').value = '';
+        renderUsers(true);
+      } catch (err) {
+        status.textContent = err.offline ? 'Pas de connexion.' : /rate limit/i.test(err.message)
+          ? 'Limite d’e-mails atteinte : réessaie dans une heure.'
+          : /already been registered/i.test(err.message) ? 'Cette adresse a déjà un compte.' : err.message;
+      }
+    });
+  });
+  $('#users').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (btn) userAction(btn);
+  });
+  $('#users-refresh').addEventListener('click', () => renderUsers(true));
+  $('#viewing-exit').addEventListener('click', exitViewing);
+}
+
+// Feuille d'un autre : chargée depuis son compte, modifiée directement dans son compte.
+async function enterViewing(u) {
+  if (syncing) await syncing;
+  toast(`Chargement de la feuille de ${u.name || u.email}…`);
+  let rows;
+  try {
+    rows = await cloud.pullDays(u.id);
+  } catch (err) {
+    toast(err.offline ? 'Pas de connexion : feuille indisponible.' : err.message);
+    return;
+  }
+  ownState = state;
+  ownRecover = recover;
+  recover = null;
+  posing = null;
+  for (const d of $$('dialog[open]')) d.close();
+  state = { ...DEFAULTS, ...stateFromRows(rows, u), welcomed: true, owner: u.id, savedAt: Date.now(), reminder: ownState.reminder };
+  viewing = { id: u.id, name: u.name || u.email };
+  routes = {};
+  document.body.classList.add('viewing');
+  $('#viewing-bar').hidden = false;
+  $('#viewing-name').textContent = viewing.name;
+  renderToday();
+  showView('sheet');
+  ensureRoutes();
+}
+
+function exitViewing() {
+  if (!viewing) return;
+  posing = null;
+  for (const d of $$('dialog[open]')) d.close();
+  state = ownState;
+  recover = ownRecover;
+  ownState = null;
+  ownRecover = null;
+  viewing = null;
+  routes = readRoutes();
+  document.body.classList.remove('viewing');
+  $('#viewing-bar').hidden = true;
+  renderToday();
+  showView('settings');
+  scheduleSync(0);
 }
 
 // --- Démarrage -----------------------------------------------------------------
@@ -930,6 +1408,7 @@ function bindEvents() {
   $('#set-name').addEventListener('change', async (e) => {
     state.name = e.target.value.trim().toUpperCase();
     e.target.value = state.name;
+    state.profileDirty = true;
     await save();
     renderToday();
     toast('Nom enregistré');
@@ -937,6 +1416,7 @@ function bindEvents() {
   $('#set-home').addEventListener('change', async (e) => {
     state.homeAddress = e.target.value.trim().replace(/\s+/g, ' ').slice(0, 160);
     e.target.value = state.homeAddress;
+    state.profileDirty = true;
     await save();
     syncRoutesHome(); // nouvelle adresse : toutes les distances sont recalculées
     ensureRoutes();
@@ -962,7 +1442,11 @@ function bindEvents() {
     if (hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000) askedAt = 0; // nouvelle ouverture de l'app
     renderToday();
     autoAsk();
+    scheduleSync(0);
   });
+  window.addEventListener('online', () => scheduleSync(0));
+
+  bindAccount();
 }
 
 function readLocalState() {
@@ -996,6 +1480,7 @@ async function closeWelcome(saveFields) {
     const home = $('#w-home').value.trim().replace(/\s+/g, ' ').slice(0, 160);
     const homeChanged = home !== (state.homeAddress ?? '');
     state.homeAddress = home;
+    state.profileDirty = true;
     if (homeChanged) syncRoutesHome();
   }
   state.welcomed = true;
@@ -1008,6 +1493,7 @@ async function closeWelcome(saveFields) {
 
 async function init() {
   placeCredits();
+  const link = cloud.sessionFromUrl(); // retour d'un lien d'invitation : à lire avant les onglets (#feuille…)
   // Rien n'est cliquable tant que les lieux enregistrés ne sont pas relus : aucune sauvegarde ne peut écraser le mois.
   document.body.classList.add('loading');
   let loaded = { state: null, restoredFrom: null, recover: null, dbOk: true };
@@ -1028,10 +1514,10 @@ async function init() {
     renderToday();
     showView(viewFromHash(), { push: false });
     if (loaded.restoredFrom) toast(`Tes lieux ont été récupérés depuis la copie du ${longDate(loaded.restoredFrom)}.`);
-    if (!handleDeepLink()) {
-      if (!state.welcomed) showWelcome();
-      else autoAsk();
-    }
+    // Sans compte connecté, l'app reste fermée. Connecté, elle marche aussi hors ligne.
+    const session = cloud.getSession();
+    if (!session || session.needsPassword) showAuth({ link });
+    else enterApp();
   } catch {
     toast('Un problème est survenu au démarrage : ferme et rouvre l’app.');
   } finally {
@@ -1046,6 +1532,7 @@ async function init() {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
   setInterval(renderToday, 60 * 1000);
+  setInterval(() => { if (document.visibilityState === 'visible') scheduleSync(0); }, 5 * 60 * 1000);
 }
 
 init();

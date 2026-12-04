@@ -531,3 +531,47 @@ dialog::backdrop { background: rgba(28, 26, 24, 0.42); }
 body { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 .toast { bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
 .tabs button span { white-space: nowrap; font-size: 0.7rem; }
+
+/* --- Compte : connexion, feuille d'un autre, administration --- */
+.auth {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow-y: auto;
+  display: flex;
+  justify-content: center;
+  padding: calc(36px + env(safe-area-inset-top, 0px)) var(--gutter-r) 40px var(--gutter);
+  background: var(--bg);
+}
+.auth-card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 22px; }
+.auth form { display: flex; flex-direction: column; gap: 16px; }
+.auth h1 { margin-top: 10px; }
+.auth .link { align-self: flex-start; }
+body.locked { overflow: hidden; }
+body.locked .tabs, body.locked .credits, body.locked .topbar { visibility: hidden; }
+
+.topbar { flex-wrap: wrap; }
+.viewing-bar {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 14px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid #e3aaa1;
+  background: rgba(248, 211, 205, 0.35);
+  font-size: 0.95rem;
+}
+body.viewing .own-only { display: none !important; }
+
+.invite-form { display: flex; flex-direction: column; gap: 12px; }
+.users { display: flex; flex-direction: column; }
+.user-row { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.user-row .who { font-weight: 500; overflow-wrap: anywhere; }
+.user-row .muted { overflow-wrap: anywhere; }
+.user-row .tag { color: var(--danger); }
+.user-row .row-actions { flex-wrap: wrap; gap: 4px 18px; }
+.link-danger { color: var(--danger); }

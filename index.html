@@ -23,7 +23,45 @@
   <header class="topbar">
     <span class="wordmark">Pointage</span>
     <span class="head-progress" id="head-progress" title="Jours travaillés notés ce mois-ci"></span>
+    <div class="viewing-bar" id="viewing-bar" hidden>
+      <span>Feuille de <strong id="viewing-name"></strong></span>
+      <button type="button" class="link" id="viewing-exit">Revenir à ma feuille</button>
+    </div>
   </header>
+
+  <section id="auth" class="auth" hidden aria-labelledby="login-title">
+    <div class="auth-card">
+      <span class="wordmark">Pointage</span>
+      <form id="login-form">
+        <h1 id="login-title">Connexion</h1>
+        <p class="muted">L’accès se fait sur invitation : ouvre le lien reçu par e-mail pour créer ton mot de passe.</p>
+        <label class="field">
+          <span>E-mail</span>
+          <input id="login-email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required>
+        </label>
+        <label class="field">
+          <span>Mot de passe</span>
+          <input id="login-password" type="password" autocomplete="current-password" required>
+        </label>
+        <button type="submit" class="btn btn-primary">Se connecter</button>
+        <button type="button" class="link" id="login-forgot">Mot de passe oublié ?</button>
+      </form>
+      <form id="pw-form" hidden>
+        <h1 id="pw-title">Bienvenue</h1>
+        <p class="muted" id="pw-intro"></p>
+        <label class="field">
+          <span>Mot de passe (8 caractères au moins)</span>
+          <input id="pw-new" type="password" autocomplete="new-password" minlength="8" required>
+        </label>
+        <label class="field">
+          <span>Le même, une seconde fois</span>
+          <input id="pw-again" type="password" autocomplete="new-password" minlength="8" required>
+        </label>
+        <button type="submit" class="btn btn-primary">Enregistrer mon mot de passe</button>
+      </form>
+      <p class="status" id="auth-status" aria-live="polite"></p>
+    </div>
+  </section>
 
   <main>
     <!-- Aujourd'hui -->
@@ -175,7 +213,34 @@
         <input id="set-home" autocomplete="street-address" enterkeyhint="done" placeholder="N°, rue, code postal, ville">
       </label>
 
-      <div class="group">
+      <div class="group own-only" id="account-group" hidden>
+        <p class="section-title">Mon compte</p>
+        <p class="muted" id="account-line"></p>
+        <p class="muted small" id="sync-status"></p>
+        <button type="button" class="btn btn-outline" id="btn-logout">Se déconnecter</button>
+      </div>
+
+      <div class="group own-only" id="admin-group" hidden>
+        <p class="section-title">Administration</p>
+        <p class="muted">Invite une personne : elle reçoit un e-mail pour choisir son mot de passe (lien valable 24 h). Quelques e-mails seulement par heure.</p>
+        <form id="invite-form" class="invite-form">
+          <label class="field">
+            <span>E-mail</span>
+            <input id="inv-email" type="email" autocomplete="off" inputmode="email" autocapitalize="none" spellcheck="false" required>
+          </label>
+          <label class="field">
+            <span>NOM Prénom</span>
+            <input id="inv-name" class="caps" autocomplete="off" autocapitalize="characters" maxlength="80" placeholder="DUPONT JEAN">
+          </label>
+          <button type="submit" class="btn btn-primary">Envoyer l’invitation</button>
+        </form>
+        <p class="muted small" id="invite-status" aria-live="polite"></p>
+        <p class="section-title">Utilisateurs</p>
+        <div class="users" id="users"></div>
+        <button type="button" class="link" id="users-refresh">Actualiser la liste</button>
+      </div>
+
+      <div class="group own-only">
         <p class="section-title">Rappel de <span id="rem-hour">11 h</span></p>
         <label class="field">
           <span>Heure du rappel</span>
@@ -185,7 +250,7 @@
         <p class="muted">Du lundi au vendredi, sauf jours fériés : touche « Enregistrer » dans Google Agenda. Si tu changes l’heure, supprime l’ancien rappel et touche à nouveau le bouton. Quand tu ouvres l’app après l’heure, la question s’affiche toute seule.</p>
       </div>
 
-      <div class="group">
+      <div class="group own-only">
         <p class="section-title">Sauvegarde</p>
         <p class="muted" id="save-status">Chaque lieu est enregistré dès que tu le valides.</p>
         <div class="actions-pair">
@@ -196,14 +261,14 @@
         <input type="file" id="import-file" accept="application/json,.json" hidden>
       </div>
 
-      <div class="group" id="snap-group" hidden>
+      <div class="group own-only" id="snap-group" hidden>
         <p class="section-title">Copies datées</p>
         <p class="muted">Remet les lieux d’une copie datée. Les jours déjà notés ne sont pas remplacés.</p>
         <select id="snap-select" aria-label="Copie datée"></select>
         <button type="button" class="btn btn-outline" id="btn-restore">Remettre les lieux de cette copie</button>
       </div>
 
-      <div class="group" id="ios-card" hidden>
+      <div class="group own-only" id="ios-card" hidden>
         <p class="section-title">Sur iPhone</p>
         <ol class="steps">
           <li>Dans Safari, touche Partager puis « Sur l’écran d’accueil ». Ouvre ensuite Pointage depuis son icône.</li>
@@ -212,9 +277,9 @@
         </ol>
       </div>
 
-      <div class="group">
+      <div class="group own-only">
         <p class="section-title">Effacer mes lieux</p>
-        <p class="muted">Supprime tous les lieux notés sur ce téléphone.</p>
+        <p class="muted">Supprime tous les lieux notés, sur ce téléphone et dans ton compte.</p>
         <button type="button" class="btn btn-outline btn-danger" id="btn-reset">Effacer…</button>
       </div>
     </section>

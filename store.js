@@ -325,6 +325,12 @@ export async function persist(state, { mergeDb = false } = {}) {
   return { savedAt, local, db, ok: local || db, count: Object.keys(record.places).length, places: record.places };
 }
 
+// Autre compte sur ce téléphone : les copies datées du précédent ne doivent pas lui être proposées.
+export async function clearSnapshots() {
+  const keys = (await idbKeys()).filter((k) => String(k).startsWith('snap:'));
+  await Promise.all(keys.map(idbDelete));
+}
+
 // Demande au navigateur de ne jamais effacer ces données pour gagner de la place.
 export async function askPersistentStorage() {
   try {

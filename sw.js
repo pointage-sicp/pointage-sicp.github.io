@@ -1,11 +1,11 @@
 // Service worker : l'app s'ouvre tout de suite, même avec un réseau faible ou absent.
 // Chaque mise en ligne change VERSION : la nouvelle version est préchargée en entier, puis remplace l'ancienne
 // d'un bloc (jamais un mélange d'anciens et de nouveaux fichiers).
-const VERSION = '90ada47ba044';
+const VERSION = 'bb95cb2060d2';
 const CACHE = `pointage-${VERSION}`;
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './logic.js', './store.js', './calendar.js', './sheet.js',
-  './export-pdf.js', './travel.js', './vendor/jspdf.umd.min.js', './manifest.json', './icon.svg',
+  './export-pdf.js', './travel.js', './cloud.js', './sync.js', './vendor/jspdf.umd.min.js', './manifest.json', './icon.svg',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
 ];
 
