@@ -116,7 +116,7 @@ export async function token() {
 async function renew(s) {
   try {
     const { data } = await call('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: s.refresh_token } });
-    setSession(sessionFrom(data, { needsPassword: s.needsPassword }));
+    setSession(sessionFrom(data));
     return data.access_token;
   } catch (err) {
     if (!err.offline && err.status >= 400 && err.status < 500) {
@@ -133,7 +133,6 @@ const authed = async (path, opts = {}) => call(path, { ...opts, token: await tok
 
 const AUTH_MESSAGES = {
   'Invalid login credentials': 'E-mail ou mot de passe incorrect.',
-  'Email not confirmed': 'Compte pas encore activé : ouvre le lien reçu par e-mail.',
   'User is banned': 'Ton accès a été coupé. Contacte l’administrateur.',
 };
 
@@ -152,35 +151,6 @@ export async function signOut() {
   const s = getSession();
   setSession(null);
   if (s) call('/auth/v1/logout', { method: 'POST', token: s.access_token }).catch(() => {});
-}
-
-// Retour d'un lien reçu par e-mail (invitation ou mot de passe oublié) : #access_token=…&type=invite
-export function sessionFromUrl() {
-  const hash = location.hash.replace(/^#/, '');
-  if (!/(^|&)(access_token|error)=/.test(hash)) return null;
-  const p = new URLSearchParams(hash);
-  try {
-    history.replaceState(null, '', location.pathname + location.search);
-  } catch {
-    // ignoré
-  }
-  if (p.get('error')) return { error: p.get('error_code') || p.get('error') };
-  const type = p.get('type') ?? '';
-  const data = Object.fromEntries(p.entries());
-  if (!data.access_token || !data.refresh_token) return { error: 'invalid' };
-  const needsPassword = type === 'invite' || type === 'recovery' ? type : false;
-  setSession(sessionFrom(data, { needsPassword }));
-  return { type };
-}
-
-export async function setPassword(password) {
-  await authed('/auth/v1/user', { method: 'PUT', body: { password } });
-  updateSession({ needsPassword: false });
-}
-
-export async function sendReset(email) {
-  const redirect = encodeURIComponent(location.origin + location.pathname);
-  await call(`/auth/v1/recover?redirect_to=${redirect}`, { method: 'POST', body: { email: email.trim() } });
 }
 
 // --- Jours et profils ---------------------------------------------------------------
@@ -241,6 +211,7 @@ async function adminAction(body) {
 }
 
 export const listAccounts = async () => (await adminAction({ action: 'list' }))?.users ?? [];
-export const inviteUser = (email, name) => adminAction({ action: 'invite', email, name, redirectTo: location.origin + location.pathname });
+export const createAccount = (email, name, password) => adminAction({ action: 'create', email, name, password });
+export const setUserPassword = (userId, password) => adminAction({ action: 'password', userId, password });
 export const revokeUser = (userId) => adminAction({ action: 'revoke', userId });
 export const restoreUser = (userId) => adminAction({ action: 'restore', userId });

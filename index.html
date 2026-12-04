@@ -34,30 +34,17 @@
       <span class="wordmark">Pointage</span>
       <form id="login-form">
         <h1 id="login-title">Connexion</h1>
-        <p class="muted">L’accès se fait sur invitation : ouvre le lien reçu par e-mail pour créer ton mot de passe.</p>
+        <p class="muted">Ton accès est créé par l’administrateur : il te donne ton e-mail et ton mot de passe de 6 chiffres.</p>
         <label class="field">
           <span>E-mail</span>
           <input id="login-email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required>
         </label>
         <label class="field">
-          <span>Mot de passe</span>
-          <input id="login-password" type="password" autocomplete="current-password" required>
+          <span>Entre ton mot de passe pour accéder à ton compte</span>
+          <input id="login-password" type="password" autocomplete="current-password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 chiffres" required>
         </label>
         <button type="submit" class="btn btn-primary">Se connecter</button>
-        <button type="button" class="link" id="login-forgot">Mot de passe oublié ?</button>
-      </form>
-      <form id="pw-form" hidden>
-        <h1 id="pw-title">Bienvenue</h1>
-        <p class="muted" id="pw-intro"></p>
-        <label class="field">
-          <span>Mot de passe (8 caractères au moins)</span>
-          <input id="pw-new" type="password" autocomplete="new-password" minlength="8" required>
-        </label>
-        <label class="field">
-          <span>Le même, une seconde fois</span>
-          <input id="pw-again" type="password" autocomplete="new-password" minlength="8" required>
-        </label>
-        <button type="submit" class="btn btn-primary">Enregistrer mon mot de passe</button>
+        <p class="muted small">Mot de passe oublié ? Demande un nouveau code à l’administrateur.</p>
       </form>
       <p class="status" id="auth-status" aria-live="polite"></p>
     </div>
@@ -222,7 +209,8 @@
 
       <div class="group own-only" id="admin-group" hidden>
         <p class="section-title">Administration</p>
-        <p class="muted">Invite une personne : elle reçoit un e-mail pour choisir son mot de passe (lien valable 24 h). Quelques e-mails seulement par heure.</p>
+        <p class="section-title">Ajouter une personne</p>
+        <p class="muted">Un code de 6 chiffres est créé : c’est son mot de passe. Donne-lui son e-mail et ce code.</p>
         <form id="invite-form" class="invite-form">
           <label class="field">
             <span>E-mail</span>
@@ -232,9 +220,14 @@
             <span>NOM Prénom</span>
             <input id="inv-name" class="caps" autocomplete="off" autocapitalize="characters" maxlength="80" placeholder="DUPONT JEAN">
           </label>
-          <button type="submit" class="btn btn-primary">Envoyer l’invitation</button>
+          <button type="submit" class="btn btn-primary">Ajouter et générer le code</button>
         </form>
         <p class="muted small" id="invite-status" aria-live="polite"></p>
+        <div class="new-code" id="new-code" hidden>
+          <span class="muted small" id="new-code-who"></span>
+          <strong class="code" id="new-code-value"></strong>
+          <span class="muted small">Note-le maintenant : il ne sera plus affiché.</span>
+        </div>
         <p class="section-title">Utilisateurs</p>
         <div class="users" id="users"></div>
         <button type="button" class="link" id="users-refresh">Actualiser la liste</button>

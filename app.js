@@ -993,28 +993,12 @@ async function claimOwner(uid) {
 
 // --- Compte : connexion -----------------------------------------------------------
 
-const LINK_ERRORS = {
-  otp_expired: 'Ce lien a expiré ou a déjà servi. Demande une nouvelle invitation, ou touche « Mot de passe oublié ».',
-};
-
-function showAuth({ link = null, message = '' } = {}) {
+function showAuth({ message = '' } = {}) {
   locked = true;
   for (const d of $$('dialog[open]')) d.close();
   document.body.classList.add('locked');
   $('#auth').hidden = false;
-  const s = cloud.getSession();
-  const pw = s?.needsPassword;
-  $('#login-form').hidden = Boolean(pw);
-  $('#pw-form').hidden = !pw;
-  if (pw) {
-    const recovery = pw === 'recovery';
-    $('#pw-title').textContent = recovery ? 'Nouveau mot de passe' : 'Bienvenue';
-    $('#pw-intro').textContent = recovery
-      ? 'Choisis ton nouveau mot de passe.'
-      : `Ton compte est prêt (${s.user.email}). Choisis ton mot de passe : il te servira à te connecter.`;
-    $('#pw-new').focus();
-  }
-  $('#auth-status').textContent = message || (link?.error ? (LINK_ERRORS[link.error] ?? 'Ce lien ne fonctionne pas. Demande une nouvelle invitation.') : '');
+  $('#auth-status').textContent = message;
 }
 
 function hideAuth() {
@@ -1075,62 +1059,19 @@ function bindAccount() {
   $('#login-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const status = $('#auth-status');
+    const code = $('#login-password').value.trim();
+    if (!/^\d{6}$/.test(code)) {
+      status.textContent = 'Le mot de passe fait 6 chiffres.';
+      return;
+    }
     busy(e.submitter ?? $('#login-form button[type=submit]'), async () => {
       status.textContent = 'Connexion…';
       try {
-        await cloud.signIn($('#login-email').value, $('#login-password').value);
+        await cloud.signIn($('#login-email').value, code);
         $('#login-password').value = '';
         await enterApp();
       } catch (err) {
         status.textContent = err.message;
-      }
-    });
-  });
-  $('#login-forgot').addEventListener('click', (e) => {
-    const email = $('#login-email').value.trim();
-    const status = $('#auth-status');
-    if (!email) {
-      status.textContent = 'Écris ton e-mail ci-dessus, puis touche à nouveau « Mot de passe oublié ».';
-      $('#login-email').focus();
-      return;
-    }
-    busy(e.currentTarget, async () => {
-      try {
-        await cloud.sendReset(email);
-        status.textContent = 'Si ce compte existe, un e-mail vient de partir : ouvre le lien qu’il contient.';
-      } catch (err) {
-        status.textContent = err.status === 429 ? 'Trop de demandes : réessaie dans une heure.' : err.offline ? 'Pas de connexion internet.' : 'Envoi impossible pour le moment.';
-      }
-    });
-  });
-  $('#pw-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const status = $('#auth-status');
-    const pw = $('#pw-new').value;
-    if (pw.length < 8) {
-      status.textContent = 'Il faut au moins 8 caractères.';
-      return;
-    }
-    if (pw !== $('#pw-again').value) {
-      status.textContent = 'Les deux mots de passe ne sont pas identiques.';
-      return;
-    }
-    busy(e.submitter ?? $('#pw-form button[type=submit]'), async () => {
-      status.textContent = 'Enregistrement…';
-      try {
-        await cloud.setPassword(pw);
-        $('#pw-new').value = '';
-        $('#pw-again').value = '';
-        toast(IN_SAFARI_TAB ? 'Mot de passe enregistré. Installe maintenant l’app sur l’écran d’accueil et connecte-toi dedans.' : 'Mot de passe enregistré.');
-        await enterApp();
-      } catch (err) {
-        if (err.auth || err.status === 403) {
-          await cloud.signOut();
-          showAuth({ message: 'Ce lien n’est plus valable. Connecte-toi, ou touche « Mot de passe oublié ».' });
-        } else {
-          status.textContent = err.offline ? 'Pas de connexion internet.'
-            : err.status === 422 ? 'Mot de passe refusé : choisis-en un plus long ou différent.' : 'Enregistrement impossible pour le moment.';
-        }
       }
     });
   });
@@ -1140,7 +1081,7 @@ function bindAccount() {
 
 // --- Espace admin ---------------------------------------------------------------------
 
-let users = null; // liste chargée : [{ id, email, name, home_address, invited, revoked }]
+let users = null; // liste chargée : [{ id, email, name, home_address, neverSignedIn, revoked }]
 
 async function loadUsers() {
   const [profiles, accounts] = await Promise.all([cloud.listProfiles(), cloud.listAccounts().catch(() => [])]);
@@ -1161,10 +1102,10 @@ async function renderUsers(reload = false) {
   }
   const me = cloud.getSession()?.user.id;
   box.innerHTML = users.map((u) => {
-    const status = u.revoked ? 'Accès coupé' : u.invited ? 'Invitation envoyée, pas encore ouverte' : '';
+    const status = u.revoked ? 'Accès coupé' : u.neverSignedIn ? 'Pas encore connecté' : '';
     const actions = u.id === me ? '<span class="muted small">C’est toi</span>' : [
       `<button type="button" class="link" data-act="view" data-id="${esc(u.id)}">Voir la feuille</button>`,
-      u.invited && !u.revoked ? `<button type="button" class="link" data-act="reinvite" data-id="${esc(u.id)}">Renvoyer l’invitation</button>` : '',
+      `<button type="button" class="link" data-act="code" data-id="${esc(u.id)}">Nouveau code</button>`,
       u.revoked
         ? `<button type="button" class="link" data-act="restore" data-id="${esc(u.id)}">Rendre l’accès</button>`
         : `<button type="button" class="link link-danger" data-act="revoke" data-id="${esc(u.id)}">Couper l’accès</button>`,
@@ -1175,6 +1116,18 @@ async function renderUsers(reload = false) {
       <div class="row-actions">${actions}</div>
     </div>`;
   }).join('') || '<p class="muted small">Aucun utilisateur.</p>';
+}
+
+// Mot de passe de 6 chiffres, tiré au hasard par le téléphone de l'admin.
+function newCode() {
+  return String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
+}
+
+function showCode(who, email, code) {
+  $('#new-code').hidden = false;
+  $('#new-code-who').textContent = `${who} · ${email}`;
+  $('#new-code-value').textContent = code;
+  $('#new-code').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 let revokeArmed = null;
@@ -1192,10 +1145,15 @@ async function userAction(btn) {
   revokeArmed = null;
   await busy(btn, async () => {
     try {
+      if (act === 'code') {
+        const code = newCode();
+        await cloud.setUserPassword(u.id, code);
+        showCode(u.name || u.email, u.email, code);
+        return;
+      }
       if (act === 'revoke') await cloud.revokeUser(u.id);
       if (act === 'restore') await cloud.restoreUser(u.id);
-      if (act === 'reinvite') await cloud.inviteUser(u.email, u.name);
-      toast({ revoke: `Accès coupé pour ${u.name || u.email}. Ses jours sont gardés.`, restore: `Accès rendu à ${u.name || u.email}.`, reinvite: `Invitation renvoyée à ${u.email}.` }[act]);
+      toast({ revoke: `Accès coupé pour ${u.name || u.email}. Ses jours sont gardés.`, restore: `Accès rendu à ${u.name || u.email}.` }[act]);
     } catch (err) {
       toast(err.offline ? 'Pas de connexion.' : err.message);
     }
@@ -1216,17 +1174,18 @@ function bindAdmin() {
     const name = $('#inv-name').value.trim();
     const status = $('#invite-status');
     busy(e.submitter ?? $('#invite-form button[type=submit]'), async () => {
-      status.textContent = 'Envoi…';
+      status.textContent = 'Création du compte…';
+      $('#new-code').hidden = true;
+      const code = newCode();
       try {
-        await cloud.inviteUser(email, name);
-        status.textContent = `Invitation envoyée à ${email}. Le lien reste valable 24 h.`;
+        await cloud.createAccount(email, name, code);
+        status.textContent = 'Compte créé. Donne à la personne son e-mail et ce code.';
+        showCode(name.toUpperCase() || email, email.toLowerCase(), code);
         $('#inv-email').value = '';
         $('#inv-name').value = '';
         renderUsers(true);
       } catch (err) {
-        status.textContent = err.offline ? 'Pas de connexion.' : /rate limit/i.test(err.message)
-          ? 'Limite d’e-mails atteinte : réessaie dans une heure.'
-          : /already been registered/i.test(err.message) ? 'Cette adresse a déjà un compte.' : err.message;
+        status.textContent = err.offline ? 'Pas de connexion.' : err.message;
       }
     });
   });
@@ -1493,7 +1452,6 @@ async function closeWelcome(saveFields) {
 
 async function init() {
   placeCredits();
-  const link = cloud.sessionFromUrl(); // retour d'un lien d'invitation : à lire avant les onglets (#feuille…)
   // Rien n'est cliquable tant que les lieux enregistrés ne sont pas relus : aucune sauvegarde ne peut écraser le mois.
   document.body.classList.add('loading');
   let loaded = { state: null, restoredFrom: null, recover: null, dbOk: true };
@@ -1516,7 +1474,7 @@ async function init() {
     if (loaded.restoredFrom) toast(`Tes lieux ont été récupérés depuis la copie du ${longDate(loaded.restoredFrom)}.`);
     // Sans compte connecté, l'app reste fermée. Connecté, elle marche aussi hors ligne.
     const session = cloud.getSession();
-    if (!session || session.needsPassword) showAuth({ link });
+    if (!session) showAuth();
     else enterApp();
   } catch {
     toast('Un problème est survenu au démarrage : ferme et rouvre l’app.');

@@ -575,3 +575,13 @@ body.viewing .own-only { display: none !important; }
 .user-row .tag { color: var(--danger); }
 .user-row .row-actions { flex-wrap: wrap; gap: 4px 18px; }
 .link-danger { color: var(--danger); }
+.new-code {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+}
+.new-code .code { font-size: 2.2rem; font-weight: 500; letter-spacing: 0.18em; font-variant-numeric: tabular-nums; user-select: all; -webkit-user-select: all; }
