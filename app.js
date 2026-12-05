@@ -67,6 +67,20 @@ const ROUTES_KEY = 'pointage:routes';
 const readRoutes = () => { try { return JSON.parse(localStorage.getItem(ROUTES_KEY) ?? '{}'); } catch { return {}; } };
 let routes = readRoutes(); // { _home: adresse, home: {lat, lon}, city-key: km aller simple }
 let routing = false;
+// Villes choisies dans la liste de suggestions : leurs coordonnées exactes servent au calcul des distances.
+const COMMUNES_KEY = 'pointage:communes';
+let communes = (() => { try { return JSON.parse(localStorage.getItem(COMMUNES_KEY) ?? '{}'); } catch { return {}; } })();
+
+function rememberCommune(name, lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+  const key = cityKey(name);
+  const old = communes[key];
+  if (old && Math.abs(old.lat - lat) < 1e-4 && Math.abs(old.lon - lon) < 1e-4) return;
+  communes[key] = { lat, lon };
+  if (old || routes[key] != null) delete routes[key]; // autre ville du même nom : distance à recalculer
+  try { localStorage.setItem(COMMUNES_KEY, JSON.stringify(communes)); } catch { /* stockage plein */ }
+  writeRoutes();
+}
 
 function writeRoutes() {
   if (viewing) return; // distances d'un autre utilisateur : gardées en mémoire seulement
@@ -101,7 +115,7 @@ async function ensureRoutes() {
     }
     for (const city of todo) {
       try {
-        const to = await geocode(`${city}, France`);
+        const to = communes[cityKey(city)] ?? await geocode(`${city}, France`);
         if (to) {
           const km = await routeKm(routes.home, to);
           if (km != null) routes[cityKey(city)] = km;
@@ -129,6 +143,11 @@ function renderTravel() {
   const { year, month } = view;
   const t = monthTravel(state.places, year, month, routes);
   const pending = t.rows.filter((r) => r.amount == null).length;
+  $('#travel-month-total').textContent = `${t.total.toFixed(2).replace('.', ',')} €`;
+  const counted = t.rows.length - pending;
+  $('#travel-month-detail').textContent = state.homeAddress && t.rows.length
+    ? `${plural(counted, 'jour de déplacement', 'jours de déplacement')}${pending ? `, ${pending} en attente de distance` : ''}.`
+    : '';
   if (!state.homeAddress) {
     box.innerHTML = '<p class="muted">Ajoute ton adresse de départ dans Réglages pour calculer les indemnités.</p>';
     return;
@@ -147,7 +166,6 @@ function renderTravel() {
     <table class="travel-table">
       <thead><tr><th>Jour</th><th>Lieu</th><th>Aller-retour</th><th>Indemnité</th></tr></thead>
       <tbody>${rowsHtml}</tbody>
-      <tfoot><tr><th colspan="3">Total du mois</th><th class="num">${t.total.toFixed(2).replace('.', ',')} €</th></tr></tfoot>
     </table>
     <p class="muted small">Départ : ${esc(state.homeAddress)}. Distances par la route, aller-retour, barème SAS SICP.${pending ? ` ${pending} lieu(x) en attente de distance (connexion nécessaire).` : ''}</p>`;
 }
@@ -157,7 +175,7 @@ let lastSave = null;
 let recover = null;
 let persisted = null;
 const now0 = new Date();
-const view = { year: now0.getFullYear(), month: now0.getMonth(), zoom: false };
+const view = { year: now0.getFullYear(), month: now0.getMonth() };
 let toastTimer = null;
 let saveChain = Promise.resolve();
 let mergeDbOnNextSave = false; // IndexedDB illisible au démarrage : fusionner avec sa copie à la prochaine sauvegarde
@@ -336,20 +354,38 @@ function renderToday() {
 // --- Fenêtre « Où es-tu ? » --------------------------------------------------
 
 let locateToken = 0;
+let askDays = null; // plusieurs jours choisis dans Ma feuille, ou null pour un seul jour
+let askPrefill = { place: '', chantier: '', heures: '' }; // valeurs affichées à l'ouverture
 
-function openAsk(date, mode) {
+// Valeur commune à tous les jours, sinon vide.
+const common = (days, get) => {
+  const values = new Set(days.map((d) => get(d) ?? ''));
+  return values.size === 1 ? [...values][0] : '';
+};
+
+function openAsk(date, mode, days = null) {
   const dlg = $('#ask');
+  askDays = days?.length ? [...days].sort() : null;
+  if (askDays) date = askDays[askDays.length - 1];
   dlg.dataset.date = date;
   locateToken++;
+  hideSuggest();
   const todayKey = localISO(new Date());
-  $('#ask-date').textContent = prettyDate(parseLocalISO(date));
-  $('#ask-title').textContent = date === todayKey ? 'Où es-tu aujourd’hui ?' : date < todayKey ? 'Où étais-tu ?' : 'Où seras-tu ?';
-  $('#ask-input').value = state.places[date] ?? '';
+  $('#ask-date').textContent = askDays
+    ? `${plural(askDays.length, 'jour', 'jours')} : du ${shortDate(askDays[0])} au ${shortDate(date)}`
+    : prettyDate(parseLocalISO(date));
+  $('#ask-title').textContent = date === todayKey && !askDays ? 'Où es-tu aujourd’hui ?' : date <= todayKey ? 'Où étais-tu ?' : 'Où seras-tu ?';
+  const all = askDays ?? [date];
+  askPrefill = {
+    place: common(all, (d) => state.places[d]),
+    chantier: common(all, (d) => state.details?.[d]?.chantier),
+    heures: common(all, (d) => state.details?.[d]?.heures),
+  };
+  $('#ask-input').value = askPrefill.place;
   $('#ask-input').dataset.touched = '';
-  const extra = state.details?.[date] ?? {};
-  $('#ask-chantier').value = extra.chantier ?? '';
-  $('#ask-heures').value = extra.heures ?? '';
-  setExtraOpen(Boolean(extra.chantier || extra.heures));
+  $('#ask-chantier').value = askPrefill.chantier;
+  $('#ask-heures').value = askPrefill.heures;
+  setExtraOpen(Boolean(askPrefill.chantier || askPrefill.heures));
   $('#ask-status').textContent = '';
   $('#ask-gps').disabled = false;
   $('#ask-gps').classList.remove('busy');
@@ -411,6 +447,98 @@ async function setPlace(date, value) {
   }
 }
 
+// Même lieu (et chantier, heures) sur plusieurs jours d'un coup. Seul ce qui a été changé est appliqué.
+async function setPlaces(days, value, details) {
+  const v = cleanPlace(value);
+  const placeChanged = v !== askPrefill.place;
+  state.deleted ??= {};
+  for (const d of days) {
+    if (placeChanged && v) {
+      state.places[d] = v;
+      delete state.deleted[d];
+      delete state.leaves?.[d];
+    } else if (placeChanged && state.places[d]) {
+      delete state.places[d];
+      state.deleted[d] = Date.now();
+    }
+    if (details) setDetails(d, details.chantier, details.heures);
+  }
+  posing = null;
+  const result = await save();
+  renderToday();
+  renderSheet();
+  ensureRoutes();
+  const n = plural(days.length, 'jour', 'jours');
+  if (!result.ok) toast(saveFailText('Lieu noté'));
+  else if (placeChanged) toast(v ? `${v} noté sur ${n}. Enregistré.` : `Lieu effacé sur ${n}.`);
+  else toast(`Modifié sur ${n}. Enregistré.`);
+}
+
+// --- Suggestions de villes (base officielle des communes, geo.api.gouv.fr) ---
+let suggestTimer = 0;
+let suggestCtrl = null;
+
+function hideSuggest() {
+  clearTimeout(suggestTimer);
+  suggestCtrl?.abort();
+  suggestCtrl = null;
+  const box = $('#ask-suggest');
+  box.hidden = true;
+  box.innerHTML = '';
+  $('#ask-input').setAttribute('aria-expanded', 'false');
+}
+
+function postcodes(list = []) {
+  if (!list.length) return '';
+  const sorted = [...list].sort();
+  return sorted.length === 1 ? sorted[0] : `${sorted[0]} à ${sorted[sorted.length - 1]}`;
+}
+
+function querySuggest() {
+  const q = cleanPlace($('#ask-input').value);
+  clearTimeout(suggestTimer);
+  suggestCtrl?.abort();
+  if (q.length < 2 || isCoordinates(q) || /^\d{1,4}$/.test(q)) return hideSuggest();
+  suggestTimer = setTimeout(async () => {
+    const ctrl = new AbortController();
+    suggestCtrl = ctrl;
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    try {
+      const by = /^\d{5}$/.test(q) ? `codePostal=${q}` : `nom=${encodeURIComponent(q)}`;
+      const r = await fetch(`https://geo.api.gouv.fr/communes?${by}&fields=nom,codesPostaux,departement,centre&boost=population&limit=6`, { signal: ctrl.signal });
+      const list = r.ok ? await r.json() : [];
+      if (ctrl !== suggestCtrl) return;
+      renderSuggest(Array.isArray(list) ? list : []);
+    } catch {
+      if (ctrl === suggestCtrl) hideSuggest(); // hors ligne : on garde la saisie libre
+    } finally {
+      clearTimeout(timer);
+    }
+  }, 200);
+}
+
+function renderSuggest(list) {
+  const box = $('#ask-suggest');
+  if (!list.length) return hideSuggest();
+  box.innerHTML = list.map((c) => {
+    const [lon, lat] = c.centre?.coordinates ?? [];
+    const meta = [postcodes(c.codesPostaux), c.departement?.nom].filter(Boolean).join(' · ');
+    return `<button type="button" class="suggest-item" role="option" data-nom="${esc(c.nom)}" data-lat="${lat ?? ''}" data-lon="${lon ?? ''}">
+      <span class="suggest-name">${esc(c.nom)}</span><span class="suggest-meta">${esc(meta)}</span></button>`;
+  }).join('');
+  box.hidden = false;
+  $('#ask-input').setAttribute('aria-expanded', 'true');
+}
+
+function pickSuggest(item) {
+  const input = $('#ask-input');
+  input.value = item.dataset.nom;
+  input.dataset.touched = '1';
+  rememberCommune(item.dataset.nom, parseFloat(item.dataset.lat), parseFloat(item.dataset.lon));
+  hideSuggest();
+  $('#ask-status').textContent = `Choisi : ${item.dataset.nom}. Touche « Valider ».`;
+}
+
 async function reverseGeocode(lat, lon) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
@@ -451,7 +579,8 @@ async function locate() {
     const { latitude, longitude } = pos.coords;
     const city = await reverseGeocode(latitude, longitude);
     if (!stillValid()) return;
-    $('#ask-input').value = city ?? `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+    hideSuggest();
+    $('#ask-input').value = city ??`${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
     status.textContent = city ? `Trouvé : ${city}. Vérifie puis valide.` : 'Position trouvée, mais pas le nom de la ville : corrige si besoin.';
   } catch (err) {
     if (!stillValid()) return;
@@ -478,8 +607,6 @@ function renderSheet() {
     year, month, name: state.name, places: state.places, details: state.details, leaves: state.leaves, selected: [...(posing ?? [])], interactive: true,
   });
   renderPose();
-  $('#sheet-holder').classList.toggle('zoomed', view.zoom);
-  $('#btn-zoom').textContent = view.zoom ? 'Vue d’ensemble' : 'Agrandir';
 
   const missing = missingDays(filledDays(), year, month, new Date(), state.reminder);
   const box = $('#missing');
@@ -492,18 +619,19 @@ function renderSheet() {
     .map((d) => `<button type="button" class="chip" data-date="${d}">${esc(shortDate(d))}</button>`).join('');
 }
 
-// Poser des jours : on touche les jours voulus, puis Absence, Congé payé ou Retirer.
+// Sélectionner des jours : on touche les jours voulus, puis un lieu, Absence, Congé payé ou Retirer.
 let posing = null; // Set des jours choisis, ou null hors de ce mode
 
 function renderPose() {
   const on = Boolean(posing);
   $('#pose-bar').hidden = !on;
   $('#btn-pose').hidden = on;
-  $('#sheet-hint').textContent = on ? 'Touche les jours à poser, puis choisis.' : 'Touche une journée pour changer son lieu.';
+  $('#sheet-actions').hidden = on;
+  $('#sheet-hint').textContent = on ? 'Touche les jours voulus, puis choisis.' : 'Touche une journée pour changer son lieu.';
   if (!on) return;
   const n = posing.size;
   $('#pose-count').textContent = n ? plural(n, 'jour choisi', 'jours choisis') : 'Aucun jour choisi';
-  for (const id of ['#pose-absence', '#pose-cp', '#pose-remove']) $(id).disabled = n === 0;
+  for (const id of ['#pose-place', '#pose-absence', '#pose-cp', '#pose-remove']) $(id).disabled = n === 0;
 }
 
 function setPosing(on) {
@@ -1340,10 +1468,18 @@ function bindEvents() {
     $('#ask-input').dataset.touched = '1';
     $('#ask-input').focus();
   });
-  $('#ask-input').addEventListener('input', () => { $('#ask-input').dataset.touched = '1'; });
+  $('#ask-input').addEventListener('input', () => {
+    $('#ask-input').dataset.touched = '1';
+    querySuggest();
+  });
+  $('#ask-suggest').addEventListener('click', (e) => {
+    const item = e.target.closest('.suggest-item');
+    if (item) pickSuggest(item);
+  });
   $('#ask-chips').addEventListener('click', (e) => {
     const chip = e.target.closest('[data-fill]');
     if (!chip) return;
+    hideSuggest();
     $('#ask-input').value = chip.dataset.fill;
     $('#ask-input').dataset.touched = '1';
   });
@@ -1353,6 +1489,15 @@ function bindEvents() {
   });
   $('#ask-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    hideSuggest();
+    if (askDays) {
+      const chantier = $('#ask-chantier').value.trim();
+      const heures = $('#ask-heures').value.trim();
+      const detailsTouched = chantier !== askPrefill.chantier || heures !== askPrefill.heures;
+      setPlaces(askDays, $('#ask-input').value, detailsTouched ? { chantier, heures } : null);
+      dlg.close();
+      return;
+    }
     const date = dlg.dataset.date;
     const detailsChanged = setDetails(date, $('#ask-chantier').value, $('#ask-heures').value);
     const placeChanged = cleanPlace($('#ask-input').value) !== (state.places[date] ?? '');
@@ -1367,11 +1512,12 @@ function bindEvents() {
     const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
     if (inside) return;
     const typed = cleanPlace($('#ask-input').value);
-    if (typed && typed !== (state.places[dlg.dataset.date] ?? '')) return;
+    if (typed && typed !== askPrefill.place) return;
     dlg.close();
   });
   dlg.addEventListener('close', () => {
     locateToken++;
+    hideSuggest();
     renderToday();
   });
 
@@ -1397,9 +1543,9 @@ function bindEvents() {
     const chip = e.target.closest('[data-date]');
     if (chip) openAsk(chip.dataset.date, 'write');
   });
-  $('#btn-zoom').addEventListener('click', () => {
-    view.zoom = !view.zoom;
-    renderSheet();
+  $('#btn-select').addEventListener('click', () => setPosing(true));
+  $('#pose-place').addEventListener('click', () => {
+    if (posing?.size) openAsk(null, 'write', [...posing]);
   });
   $('#btn-pdf').addEventListener('click', downloadPdf);
 

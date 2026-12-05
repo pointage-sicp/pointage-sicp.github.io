@@ -145,6 +145,7 @@
 
       <div class="pose-bar" id="pose-bar" hidden>
         <p class="pose-count" id="pose-count"></p>
+        <button type="button" class="btn btn-primary" id="pose-place">Mettre un lieu sur ces jours</button>
         <div class="actions-pair">
           <button type="button" class="btn btn-outline" id="pose-absence">Absence</button>
           <button type="button" class="btn btn-outline" id="pose-cp">Congé payé</button>
@@ -156,8 +157,8 @@
       </div>
       <button type="button" class="btn btn-outline" id="btn-pose">Poser absence ou congé</button>
 
-      <div class="actions-pair">
-        <button type="button" class="btn btn-outline" id="btn-zoom">Agrandir</button>
+      <div class="actions-pair" id="sheet-actions">
+        <button type="button" class="btn btn-outline" id="btn-select">Sélectionner</button>
         <button type="button" class="btn btn-primary" id="btn-pdf">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V3.5M7.5 8L12 3.5 16.5 8M8 10.5H6.5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H16" fill="none"/></svg>
           <span>Partager mes pointages</span>
@@ -192,10 +193,11 @@
       </div>
 
       <div class="travel-total">
-        <span class="answer-label">Total de tous les déplacements</span>
-        <strong id="travel-total">0,00 €</strong>
-        <span class="muted small" id="travel-total-detail"></span>
+        <span class="answer-label">Total du mois</span>
+        <strong id="travel-month-total">0,00 €</strong>
+        <span class="muted small" id="travel-month-detail"></span>
       </div>
+      <p class="muted small all-total">Total de tous les déplacements : <strong id="travel-total">0,00 €</strong><br><span id="travel-total-detail"></span></p>
 
     </section>
 
@@ -311,7 +313,8 @@
         Utiliser ma position
       </button>
       <div class="or"><span>ou écris-le</span></div>
-      <input id="ask-input" maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" enterkeyhint="done" placeholder="Caen, Vire, La Hague…" aria-label="Lieu">
+      <input id="ask-input" maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="words" enterkeyhint="done" placeholder="Tape une ville ou un code postal" aria-label="Lieu" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ask-suggest">
+      <div class="suggest" id="ask-suggest" role="listbox" aria-label="Villes trouvées" hidden></div>
       <div class="chips" id="ask-chips"></div>
       <button type="button" class="link more-toggle" id="ask-more" aria-expanded="false" aria-controls="ask-extra">+ Chantier et heures</button>
       <div class="ask-extra" id="ask-extra" hidden>
