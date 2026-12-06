@@ -280,11 +280,29 @@ const LEAVE_NAMES = { absence: 'Absence', cp: 'Congé payé' };
 
 const recoverDays = () => (recover?.days ?? []).filter((d) => !state.places[d] && !state.leaves?.[d] && !(state.recoverIgnored ?? []).includes(d));
 
-function needsExportReminder(now) {
-  const count = Object.keys(state.places).length;
-  if (!count || IN_FRAME || viewing) return false;
-  const days = (now - (state.lastExport || 0)) / 86400000;
-  return (now.getDay() === 5 && days > 7) || days > 30;
+// Mode clair ou sombre, propre à ce téléphone. Le script du <head> l'applique avant le premier affichage.
+const THEME_KEY = 'pointage:theme';
+const THEME_BG = { light: '#ebe7e1', dark: '#1c1a18' };
+
+function setTheme(theme) {
+  const t = theme === 'dark' ? 'dark' : 'light';
+  try { localStorage.setItem(THEME_KEY, t); } catch { /* stockage indisponible : le choix vaut pour cette visite */ }
+  const root = document.documentElement;
+  root.dataset.theme = t;
+  root.style.colorScheme = t;
+  root.style.background = THEME_BG[t];
+  $$('meta[name="theme-color"]').forEach((m) => { m.removeAttribute('media'); m.content = THEME_BG[t]; });
+  renderTheme();
+}
+
+function renderTheme() {
+  const t = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  $$('[data-theme-pick]').forEach((b) => {
+    const on = b.dataset.themePick === t;
+    b.setAttribute('aria-pressed', String(on));
+    b.classList.toggle('btn-primary', on);
+    b.classList.toggle('btn-outline', !on);
+  });
 }
 
 function renderToday() {
@@ -347,7 +365,6 @@ function renderToday() {
     const list = rec.slice(0, 4).map(shortDate).join(', ') + (rec.length > 4 ? '…' : '');
     $('#recover-text').textContent = `${plural(rec.length, 'jour noté', 'jours notés')} dans tes copies datées ${rec.length > 1 ? 'manquent' : 'manque'} maintenant (${list}).`;
   }
-  $('#export-row').hidden = !needsExportReminder(now);
   $('#name-hint').hidden = Boolean(state.name.trim());
 }
 
@@ -654,7 +671,13 @@ async function applyLeave(kind) {
       }
       delete state.details?.[d];
     } else {
+      // Retirer : le jour redevient vide (jour posé, lieu, chantier et heures).
       delete state.leaves[d];
+      if (state.places[d]) {
+        delete state.places[d];
+        state.deleted[d] = Date.now();
+      }
+      delete state.details?.[d];
     }
   }
   posing = null;
@@ -835,6 +858,7 @@ function renderSettings() {
   $('#set-name').value = state.name;
   $('#set-home').value = state.homeAddress ?? '';
   renderReminder();
+  renderTheme();
   $('#ios-card').hidden = !IS_IOS || IN_FRAME;
   renderSaveStatus();
   renderAccount();
@@ -1456,7 +1480,7 @@ function bindEvents() {
     showView('settings');
     setTimeout(() => $('#set-name').focus(), 80);
   });
-  $('#export-row').addEventListener('click', () => showView('settings'));
+  $$('[data-theme-pick]').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.themePick)));
   $('#recover-yes').addEventListener('click', restoreRecovered);
   $('#recover-no').addEventListener('click', dismissRecover);
 

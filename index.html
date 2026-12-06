@@ -7,6 +7,20 @@
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ebe7e1">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1a18">
   <meta name="color-scheme" content="light dark">
+  <script>
+    // Mode clair ou sombre choisi dans Réglages, posé avant le premier affichage (pas de passage du clair au sombre).
+    (function () {
+      var t = 'light';
+      try { t = localStorage.getItem('pointage:theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}
+      var bg = t === 'dark' ? '#1c1a18' : '#ebe7e1';
+      var root = document.documentElement;
+      root.dataset.theme = t;
+      root.style.colorScheme = t;
+      root.style.background = bg;
+      var metas = document.querySelectorAll('meta[name="theme-color"]');
+      for (var i = 0; i < metas.length; i++) { metas[i].removeAttribute('media'); metas[i].content = bg; }
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -113,10 +127,6 @@
           </div>
         </div>
       </div>
-      <button type="button" class="note-row" id="export-row" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M8 7.5l4-4 4 4M5.5 11v9.5h13V11" fill="none"/></svg>
-        <span>Pense à exporter une copie de tes lieux (Réglages, Exporter), à garder dans Fichiers ou iCloud.</span>
-      </button>
       <button type="button" class="note-row" id="name-hint" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" fill="none"/></svg>
         <span>Ajoute ton nom pour qu’il apparaisse sur la feuille.</span>
@@ -213,6 +223,14 @@
         <span>Adresse de départ (calcul des déplacements)</span>
         <input id="set-home" autocomplete="street-address" enterkeyhint="done" placeholder="N°, rue, code postal, ville">
       </label>
+
+      <div class="group">
+        <p class="section-title">Apparence</p>
+        <div class="actions-pair theme-pick" role="group" aria-label="Apparence">
+          <button type="button" class="btn btn-outline" data-theme-pick="light" aria-pressed="true">Clair</button>
+          <button type="button" class="btn btn-outline" data-theme-pick="dark" aria-pressed="false">Sombre</button>
+        </div>
+      </div>
 
       <div class="group own-only" id="account-group" hidden>
         <p class="section-title">Mon compte</p>
