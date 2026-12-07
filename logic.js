@@ -1,7 +1,7 @@
 // Logique de l'app sans DOM : jours travaillés, progression du mois, jours manquants.
 import { holidaysFor } from './calendar.js';
 
-export const REMINDER = '11:00'; // rappel Google Agenda, du lundi au vendredi hors fériés
+export const REMINDER = '11:00'; // heure du rappel (notification), du lundi au vendredi hors fériés
 
 export const pad = (n) => String(n).padStart(2, '0');
 

@@ -1,7 +1,7 @@
 // Service worker : l'app s'ouvre tout de suite, même avec un réseau faible ou absent.
 // Chaque mise en ligne change VERSION : la nouvelle version est préchargée en entier, puis remplace l'ancienne
 // d'un bloc (jamais un mélange d'anciens et de nouveaux fichiers).
-const VERSION = '26380cddb63d';
+const VERSION = '8d6284735826';
 const CACHE = `pointage-${VERSION}`;
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './logic.js', './store.js', './calendar.js', './sheet.js',
@@ -41,5 +41,26 @@ self.addEventListener('fetch', (event) => {
     } catch {
       return (await cache.match('./index.html')) || Response.error();
     }
+  })());
+});
+
+// Rappel du jour (fonction Supabase « rappel ») : l'envoi est vide, le texte est écrit ici.
+self.addEventListener('push', (event) => {
+  event.waitUntil(self.registration.showNotification('Pointage : où es-tu ?', {
+    body: 'Touche ici pour noter ton lieu du jour.',
+    icon: './icons/icon-192.png',
+    badge: './icons/icon-192.png',
+    tag: 'rappel',
+    lang: 'fr',
+  }));
+});
+
+// Toucher la notification ouvre Pointage (ou le ramène devant) : la question du jour s'affiche toute seule.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of open) if ('focus' in c) return c.focus();
+    return self.clients.openWindow('./');
   })());
 });

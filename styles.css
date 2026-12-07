@@ -197,6 +197,8 @@ h2 { font-size: 1.75rem; line-height: 1.15; }
   cursor: pointer;
 }
 .link[hidden] { display: none; }
+#btn-gcal, #w-gcal { align-self: flex-start; }
+[data-notif][hidden] { display: none; }
 
 /* --- Boutons ---------------------------------------------------------------- */
 

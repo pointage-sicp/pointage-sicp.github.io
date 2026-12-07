@@ -211,6 +211,18 @@ export async function checkAdmin() {
   return admin;
 }
 
+// --- Notifications de rappel (fonction « rappel ») -------------------------------------
+
+export async function pushKey() {
+  const { data } = await call('/functions/v1/rappel', { method: 'POST', body: { action: 'key' }, timeout: 30000 });
+  if (!data?.key) throw new CloudError('Clé de notification indisponible');
+  return data.key;
+}
+export const savePush = (endpoint, time) =>
+  authed('/functions/v1/rappel', { method: 'POST', body: { action: 'subscribe', endpoint, time }, timeout: 30000 });
+export const deletePush = (endpoint) =>
+  authed('/functions/v1/rappel', { method: 'POST', body: { action: 'unsubscribe', endpoint }, timeout: 30000 });
+
 // --- Espace admin -------------------------------------------------------------------
 
 export async function listProfiles() {

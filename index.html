@@ -248,8 +248,9 @@
           <span>Heure du rappel</span>
           <input type="time" id="set-time" value="11:00" step="300">
         </label>
-        <a class="btn btn-primary" id="btn-gcal" href="https://calendar.google.com/" target="_blank" rel="noopener">Activer mes rappels dans Google Agenda</a>
-        <p class="muted">Du lundi au vendredi, sauf jours fériés : touche « Enregistrer » dans Google Agenda. Si tu changes l’heure, supprime l’ancien rappel et touche à nouveau le bouton. Quand tu ouvres l’app après l’heure, la question s’affiche toute seule.</p>
+        <button type="button" class="btn btn-primary" data-notif>Activer les notifications</button>
+        <p class="muted" data-notif-status>Pointage t’envoie une notification du lundi au vendredi, sauf jours fériés, si tu n’as pas encore noté ton lieu.</p>
+        <a class="link" id="btn-gcal" href="https://calendar.google.com/" target="_blank" rel="noopener">ou l’ajouter à Google Agenda</a>
       </div>
 
       <div class="group own-only">
@@ -275,7 +276,7 @@
         <ol class="steps">
           <li>Dans Safari, touche Partager puis « Sur l’écran d’accueil ». Ouvre ensuite Pointage depuis son icône.</li>
           <li>Touche « Ma position » une première fois et autorise la localisation.</li>
-          <li>Au rappel de 11 h, ouvre Pointage depuis son icône : la question s’affiche toute seule. N’utilise pas Safari pour noter, ses données sont séparées de celles de l’app.</li>
+          <li>Au rappel, touche la notification : Pointage s’ouvre sur la question. N’utilise pas Safari pour noter, ses données sont séparées de celles de l’app.</li>
         </ol>
       </div>
 
@@ -377,11 +378,12 @@
       </label>
       <div class="group">
         <p class="section-title">Conseil : active ton rappel</p>
-        <p class="muted">Google Agenda te rappellera de noter ton lieu, du lundi au vendredi sauf jours fériés. Choisis l’heure, touche le bouton, puis « Enregistrer ».</p>
+        <p class="muted" data-notif-status>Pointage t’envoie une notification du lundi au vendredi, sauf jours fériés, si tu n’as pas encore noté ton lieu.</p>
         <div class="actions-pair">
           <label class="field"><input type="time" id="w-time" value="11:00" step="300" aria-label="Heure du rappel"></label>
-          <a class="btn btn-outline" id="w-gcal" href="https://calendar.google.com/" target="_blank" rel="noopener">Google Agenda</a>
+          <button type="button" class="btn btn-outline" data-notif>Activer</button>
         </div>
+        <a class="link" id="w-gcal" href="https://calendar.google.com/" target="_blank" rel="noopener">ou l’ajouter à Google Agenda</a>
       </div>
       <div class="dialog-actions">
         <button type="button" class="btn btn-outline" id="w-later">Plus tard</button>

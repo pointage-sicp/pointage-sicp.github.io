@@ -844,6 +844,7 @@ function renderReminder() {
   $('#rem-hour').textContent = hourLabel(time);
   for (const id of ['#set-time', '#w-time']) $(id).value = time;
   for (const id of ['#btn-gcal', '#w-gcal']) $(id).href = googleReminderUrl(time);
+  renderNotif();
 }
 
 async function setReminder(value) {
@@ -851,7 +852,113 @@ async function setReminder(value) {
   renderReminder();
   await save();
   renderToday();
-  toast(`Rappel à ${hourLabel(state.reminder)} : touche le bouton Google Agenda`);
+  const sub = await pushSub();
+  if (sub && Notification.permission === 'granted') {
+    try {
+      await cloud.savePush(sub.endpoint, state.reminder);
+      toast(`Notification à ${hourLabel(state.reminder)}`);
+    } catch {
+      pushSaved = false; // renvoyée à la prochaine synchro
+      toast(`Heure enregistrée : la notification passera à ${hourLabel(state.reminder)} dès que le réseau revient.`);
+    }
+  } else toast(`Heure du rappel : ${hourLabel(state.reminder)}`);
+}
+
+// --- Notifications de rappel ---------------------------------------------------------------------
+// Envoyées par la fonction Supabase « rappel » : du lundi au vendredi hors fériés, à l'heure choisie,
+// seulement si le lieu du jour n'est pas encore noté. Sur iPhone, il faut l'app installée (iOS 16.4 ou plus).
+
+const PUSH_OK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+  && location.protocol !== 'file:' && !IN_FRAME;
+let pushSaved = false; // abonnement renvoyé au serveur depuis l'ouverture (heure et compte à jour)
+
+async function pushSub() {
+  if (!PUSH_OK) return null;
+  const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+  return reg ? reg.pushManager.getSubscription().catch(() => null) : null;
+}
+
+function keyBytes(b64url) {
+  const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0));
+}
+
+async function renderNotif() {
+  const buttons = $$('[data-notif]');
+  const sub = await pushSub();
+  const hour = hourLabel(state.reminder);
+  let text;
+  let label = 'Activer les notifications';
+  let show = true;
+  if (!PUSH_OK) {
+    show = false;
+    text = IN_SAFARI_TAB
+      ? 'Pour recevoir le rappel, installe d’abord Pointage : Partager, « Sur l’écran d’accueil », puis ouvre-le depuis son icône.'
+      : 'Ce navigateur ne reçoit pas les notifications : utilise le lien Google Agenda ci-dessous.';
+  } else if (Notification.permission === 'denied') {
+    show = false;
+    text = 'Notifications refusées : autorise-les pour Pointage dans les réglages du téléphone, puis reviens ici.';
+  } else if (sub && Notification.permission === 'granted') {
+    label = 'Couper les notifications';
+    text = `Notifications activées : rappel à ${hour}, du lundi au vendredi sauf jours fériés, si tu n’as pas encore noté ton lieu.`;
+  } else {
+    text = `Pointage t’envoie une notification à ${hour}, du lundi au vendredi sauf jours fériés, si tu n’as pas encore noté ton lieu.`;
+  }
+  for (const b of buttons) {
+    b.hidden = !show;
+    b.dataset.on = sub && Notification.permission === 'granted' ? '1' : '';
+    if (b.closest('#welcome')) b.textContent = b.dataset.on ? 'Activées' : 'Activer';
+    else {
+      b.textContent = label;
+      b.classList.toggle('btn-primary', !b.dataset.on);
+      b.classList.toggle('btn-outline', Boolean(b.dataset.on));
+    }
+  }
+  for (const p of $$('[data-notif-status]')) p.textContent = text;
+}
+
+async function toggleNotif(button) {
+  if (button.dataset.on) {
+    if (button.closest('#welcome')) return;
+    const sub = await pushSub();
+    if (sub) {
+      const endpoint = sub.endpoint;
+      await sub.unsubscribe().catch(() => {});
+      cloud.deletePush(endpoint).catch(() => {});
+    }
+    toast('Notifications coupées');
+    renderNotif();
+    return;
+  }
+  // La demande d'autorisation doit partir tout de suite après le toucher (exigence de l'iPhone).
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') {
+    toast('Notifications non autorisées.');
+    renderNotif();
+    return;
+  }
+  await busy(button, async () => {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(await cloud.pushKey()) });
+      await cloud.savePush(sub.endpoint, cleanTime(state.reminder));
+      pushSaved = true;
+      toast(`Notifications activées : rappel à ${hourLabel(state.reminder)}`);
+    } catch (err) {
+      toast(err?.offline ? 'Pas de connexion : réessaie quand tu as du réseau.' : 'Activation impossible pour le moment : réessaie plus tard.');
+    }
+  });
+  renderNotif();
+}
+
+// Une fois par ouverture, après la synchro : le serveur connaît le bon compte et la bonne heure pour ce téléphone.
+async function refreshPush() {
+  if (pushSaved || !cloud.getSession()) return;
+  const sub = await pushSub();
+  if (!sub || Notification.permission !== 'granted') return;
+  await cloud.savePush(sub.endpoint, cleanTime((ownState ?? state).reminder));
+  pushSaved = true;
 }
 
 function renderSettings() {
@@ -1101,6 +1208,7 @@ function syncNow() {
       if (profileChanged) syncRoutesHome();
       lastSyncAt = Date.now();
       syncError = null;
+      refreshPush().catch(() => {});
       if (state === s) {
         await save({ sync: false });
         if (changed || profileChanged) {
@@ -1227,6 +1335,13 @@ async function logout() {
     return;
   }
   logoutArmedAt = 0;
+  // Ce téléphone ne reçoit plus les rappels de ce compte.
+  const sub = await pushSub();
+  if (sub) {
+    await cloud.deletePush(sub.endpoint).catch(() => {});
+    await sub.unsubscribe().catch(() => {});
+  }
+  pushSaved = false;
   await cloud.signOut();
   lastSyncAt = 0;
   syncError = null;
@@ -1610,6 +1725,7 @@ function bindEvents() {
   });
   for (const id of ['#set-time', '#w-time']) $(id).addEventListener('change', (e) => setReminder(e.target.value));
   for (const id of ['#btn-gcal', '#w-gcal']) $(id).addEventListener('click', () => renderReminder()); // date de départ à jour
+  for (const b of $$('[data-notif]')) b.addEventListener('click', () => toggleNotif(b));
   $('#btn-export').addEventListener('click', exportBackup);
   $('#btn-import').addEventListener('click', () => $('#import-file').click());
   $('#import-file').addEventListener('change', (e) => {
