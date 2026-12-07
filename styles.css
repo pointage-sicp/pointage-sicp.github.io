@@ -342,6 +342,23 @@ a.btn { text-decoration: none; text-align: center; }
 
 .group { display: flex; flex-direction: column; gap: 10px; padding-top: 18px; border-top: 1px solid var(--line); }
 .group[hidden] { display: none; }
+/* Administration : cachée derrière une petite flèche, tout en bas des réglages. */
+.admin-wrap[hidden] { display: none; }
+.admin-secret > summary {
+  list-style: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto;
+  color: var(--line-strong);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.admin-secret > summary::-webkit-details-marker { display: none; }
+.admin-secret > summary svg { width: 18px; height: 18px; transition: transform 0.2s ease; }
+.admin-secret[open] > summary svg { transform: rotate(180deg); }
+.admin-body { display: flex; flex-direction: column; gap: 10px; padding-top: 18px; border-top: 1px solid var(--line); }
 .steps { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 8px; color: var(--ink-2); }
 
 /* --- Onglets ---------------------------------------------------------------------- */
