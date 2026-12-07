@@ -531,6 +531,8 @@ dialog::backdrop { background: rgba(28, 26, 24, 0.42); }
 }
 #travel-month-total { font-weight: 500; font-size: 2.6rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .all-total { padding: 0 4px; }
+.field-note { font-weight: 400; font-size: 0.82rem; color: var(--muted); line-height: 1.4; }
+.travel-note { margin: 4px 4px 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 0.8rem; color: var(--muted); line-height: 1.45; }
 .all-total strong { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 
 .more-toggle { align-self: flex-start; font-weight: 500; color: var(--ink-2); text-decoration: none; }

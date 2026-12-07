@@ -63,11 +63,13 @@
         <p class="muted">Première connexion : entre ton e-mail et le code de 6 chiffres donné par l’administrateur. Ce code reste ensuite ton mot de passe.</p>
         <label class="field">
           <span>E-mail</span>
-          <input id="login-email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required>
+          <input id="login-email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required aria-describedby="login-email-note">
+          <span class="field-note" id="login-email-note">Ton e-mail sert uniquement à sécuriser ton compte.</span>
         </label>
         <label class="field">
           <span>Entre ton mot de passe pour accéder à ton compte</span>
-          <input id="login-password" type="password" autocomplete="current-password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 chiffres" required>
+          <input id="login-password" type="password" autocomplete="current-password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 chiffres" required aria-describedby="login-password-note">
+          <span class="field-note" id="login-password-note">Première connexion : saisis le code fourni par l’administrateur pour créer ton compte.</span>
         </label>
         <button type="submit" class="btn btn-primary">Se connecter</button>
         <p class="muted small">Mot de passe oublié ? Demande un nouveau code à l’administrateur.</p>
@@ -208,6 +210,7 @@
         <span class="muted small" id="travel-month-detail"></span>
       </div>
       <p class="muted small all-total">Total de tous les déplacements : <strong id="travel-total">0,00 €</strong><br><span id="travel-total-detail"></span></p>
+      <p class="travel-note">Distances et indemnités calculées automatiquement, à titre indicatif : elles peuvent différer légèrement des trajets réels.</p>
 
     </section>
 
