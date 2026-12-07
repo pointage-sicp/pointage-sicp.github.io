@@ -57,6 +57,10 @@
 
   <section id="auth" class="auth" hidden aria-labelledby="login-title">
     <div class="auth-card">
+      <div class="auth-preview" id="auth-preview" hidden>
+        <span>Aperçu de la page de connexion</span>
+        <button type="button" class="link" id="auth-preview-close">Fermer</button>
+      </div>
       <span class="wordmark">Pointage</span>
       <form id="login-form">
         <h1 id="login-title">Connexion</h1>
@@ -303,6 +307,7 @@
             <p class="section-title">Utilisateurs</p>
             <div class="users" id="users"></div>
             <button type="button" class="link" id="users-refresh">Actualiser la liste</button>
+            <button type="button" class="btn btn-outline" id="btn-preview-auth">Voir la page de connexion</button>
           </div>
         </details>
       </div>

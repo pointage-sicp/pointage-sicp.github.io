@@ -1271,7 +1271,29 @@ async function claimOwner(uid) {
 
 // --- Compte : connexion -----------------------------------------------------------
 
+// Admin : montre la page de connexion telle que la voit une personne, sans déconnecter ni rien envoyer.
+let previewing = false;
+function previewAuth() {
+  previewing = true;
+  $('#auth-preview').hidden = false;
+  $('#login-form').reset();
+  document.body.classList.add('locked');
+  $('#auth').hidden = false;
+  $('#auth').scrollTop = 0;
+  $('#auth-status').textContent = '';
+}
+
+function closeAuthPreview() {
+  previewing = false;
+  $('#auth-preview').hidden = true;
+  if (locked) return;
+  document.body.classList.remove('locked');
+  $('#auth').hidden = true;
+  $('#auth-status').textContent = '';
+}
+
 function showAuth({ message = '' } = {}) {
+  closeAuthPreview();
   locked = true;
   for (const d of $$('dialog[open]')) d.close();
   document.body.classList.add('locked');
@@ -1352,6 +1374,10 @@ function bindAccount() {
   $('#login-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const status = $('#auth-status');
+    if (previewing) {
+      status.textContent = 'Aperçu : la connexion est désactivée ici.';
+      return;
+    }
     const code = $('#login-password').value.trim();
     if (!/^\d{6}$/.test(code)) {
       status.textContent = 'Le mot de passe fait 6 chiffres.';
@@ -1518,6 +1544,8 @@ function bindAdmin() {
     if (btn) userAction(btn);
   });
   $('#users-refresh').addEventListener('click', () => renderUsers(true));
+  $('#btn-preview-auth').addEventListener('click', previewAuth);
+  $('#auth-preview-close').addEventListener('click', closeAuthPreview);
   $('#viewing-exit').addEventListener('click', exitViewing);
 }
 
