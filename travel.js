@@ -83,7 +83,7 @@ export async function geocode(query, signal) {
 // Méthode proche de ViaMichelin (étudiée le 12 déc. 2026) : ville d'arrivée placée sur sa mairie,
 // itinéraire le plus rapide, sauf si une route plus courte n'est que de 10 % plus lente.
 // Changer ce numéro fait recalculer toutes les distances gardées sur les téléphones.
-export const ROUTES_VERSION = 2;
+export const ROUTES_VERSION = 3;
 const SLOWER_OK = 1.1;
 
 // Point d'une commune (geo.api.gouv.fr) : la mairie, sinon le centre de la commune.
@@ -101,19 +101,22 @@ export function pickRoute(list) {
   return Math.min(...near.map((r) => r.distance)) / 1000;
 }
 
-// Retrouve une commune par son nom. `near` (ancien point gardé) départage les communes de même nom.
-export async function findCommune(name, near, signal) {
-  const url = `https://geo.api.gouv.fr/communes?nom=${encodeURIComponent(name)}&fields=nom,mairie,centre&boost=population&limit=10`;
+// La commune trouvée porte-t-elle le nom saisi ? « Vire » → « Vire Normandie » oui (ville principale d'une
+// commune nouvelle) ; « Saint-Martin-de-Tallevende » → « Vire Normandie » non (village rattaché : on garde le village).
+export function sameTown(communeName, typed) {
+  const c = cityKey(communeName);
+  const t = cityKey(typed);
+  return c === t || c.startsWith(`${t} `) || c.startsWith(`${t}-`);
+}
+
+// Mairie de la commune où se trouve `point` (jamais une commune homonyme ailleurs en France).
+// Sans commune au même nom à cet endroit, on garde `point`.
+export async function mairieAt(point, typed, signal) {
+  const url = `https://geo.api.gouv.fr/communes?lat=${point.lat}&lon=${point.lon}&fields=nom,mairie,centre`;
   const r = await fetch(url, { signal });
   if (!r.ok) throw new Error('communes indisponibles');
-  const list = (await r.json()).filter((c) => cityKey(c.nom) === cityKey(name) && communePoint(c));
-  if (!list.length) return null;
-  if (!near) return communePoint(list[0]);
-  const gap = (c) => {
-    const [lon, lat] = c.centre?.coordinates ?? c.mairie.coordinates;
-    return (lat - near.lat) ** 2 + (lon - near.lon) ** 2;
-  };
-  return communePoint(list.reduce((a, b) => (gap(b) < gap(a) ? b : a)));
+  const c = (await r.json())[0];
+  return (c && sameTown(c.nom, typed) && communePoint(c)) || point;
 }
 
 // Distance par la route, en km (OSRM, jusqu'à 3 itinéraires comparés).

@@ -7,7 +7,7 @@ import {
 } from './logic.js';
 import {
   cityKey, isCoordinates, monthTravel, totalTravel, geocode, routeKm,
-  ROUTES_VERSION, communePoint, findCommune,
+  ROUTES_VERSION, communePoint, mairieAt,
 } from './travel.js';
 import {
   loadSaved, persist, askPersistentStorage, makeBackup, readBackup, mergeImport, listSnapshots, clearSnapshots,
@@ -77,28 +77,29 @@ function rememberCommune(name, lat, lon) {
   const key = cityKey(name);
   const old = communes[key];
   if (old && Math.abs(old.lat - lat) < 1e-4 && Math.abs(old.lon - lon) < 1e-4) return;
-  saveCommune(key, { lat, lon });
+  saveCommune(key, { lat, lon }, true);
   if (old || routes[key] != null) delete routes[key]; // autre ville du même nom : distance à recalculer
   writeRoutes();
 }
 
-// `m: 1` : point de la mairie (méthode Michelin) ; sans, ancien point du centre de la commune, à rafraîchir.
-function saveCommune(key, point) {
-  communes[key] = { ...point, m: 1 };
+// `m` : méthode de calcul du point (ROUTES_VERSION) ; `list` : commune choisie dans la liste (point sûr).
+function saveCommune(key, point, list = false) {
+  communes[key] = { lat: point.lat, lon: point.lon, m: ROUTES_VERSION, ...(list && { list: 1 }) };
   try { localStorage.setItem(COMMUNES_KEY, JSON.stringify(communes)); } catch { /* stockage plein */ }
 }
 
-// Point d'arrivée d'une ville : mairie de la commune, sinon recherche OpenStreetMap (lieu hors liste).
+// Point d'arrivée d'une ville : on la situe (liste des communes, sinon OpenStreetMap), puis on prend la mairie
+// de la commune à cet endroit. Les points de la version 2 (recherche par nom, ex. Vire → Viré) sont refaits.
 async function destination(city) {
   const key = cityKey(city);
   const known = communes[key];
-  if (known?.m) return known;
-  const point = await findCommune(city, known);
-  if (point) {
-    saveCommune(key, point);
-    return point;
-  }
-  return known ?? await geocode(`${city}, France`);
+  if (known?.m === ROUTES_VERSION) return known;
+  const trusted = known && (!known.m || known.list);
+  const base = trusted ? known : await geocode(`${city}, France`);
+  if (!base) return null;
+  const point = await mairieAt(base, city);
+  saveCommune(key, point, Boolean(known?.list));
+  return point;
 }
 
 function writeRoutes() {
