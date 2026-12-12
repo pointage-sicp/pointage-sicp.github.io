@@ -80,11 +80,10 @@ export async function geocode(query, signal) {
   return { lat: Number(j[0].lat), lon: Number(j[0].lon) };
 }
 
-// Méthode proche de ViaMichelin (étudiée le 12 déc. 2026) : ville d'arrivée placée sur sa mairie,
-// itinéraire le plus rapide, sauf si une route plus courte n'est que de 10 % plus lente.
+// Méthode de la paie SICP (vérifiée le 12 déc. 2026 sur les fiches de paie et ViaMichelin) :
+// ville d'arrivée placée sur sa mairie, itinéraire le plus court en distance.
 // Changer ce numéro fait recalculer toutes les distances gardées sur les téléphones.
-export const ROUTES_VERSION = 4;
-const SLOWER_OK = 1.1;
+export const ROUTES_VERSION = 5;
 
 // Point d'une commune (geo.api.gouv.fr) : la mairie, sinon le centre de la commune.
 export function communePoint(c) {
@@ -92,13 +91,10 @@ export function communePoint(c) {
   return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
 }
 
-// Parmi les itinéraires proposés ({ distance en m, duration en s }), celui que garderait Michelin.
+// Parmi les itinéraires proposés ({ distance en m }), le plus court, en km.
 export function pickRoute(list) {
-  const ok = (list ?? []).filter((r) => Number.isFinite(r.distance) && Number.isFinite(r.duration));
-  if (!ok.length) return null;
-  const fastest = Math.min(...ok.map((r) => r.duration));
-  const near = ok.filter((r) => r.duration <= fastest * SLOWER_OK);
-  return Math.min(...near.map((r) => r.distance)) / 1000;
+  const ok = (list ?? []).map((r) => r.distance).filter(Number.isFinite);
+  return ok.length ? Math.min(...ok) / 1000 : null;
 }
 
 // La commune trouvée porte-t-elle le nom saisi ? « Vire » → « Vire Normandie » oui (ville principale d'une
@@ -129,8 +125,17 @@ export async function mairieAt(point, typed, signal) {
   return (c && sameTown(c.nom, typed) && communePoint(c)) || point;
 }
 
-// Distance par la route, en km (OSRM, jusqu'à 3 itinéraires comparés).
+// Distance par la route, en km : itinéraire le plus court (Valhalla), sinon le plus court des
+// itinéraires OSRM si Valhalla ne répond pas.
 export async function routeKm(from, to, signal) {
+  try {
+    const q = { locations: [from, to], costing: 'auto', costing_options: { auto: { shortest: true } }, units: 'kilometers' };
+    const r = await fetch(`https://valhalla1.openstreetmap.de/route?json=${encodeURIComponent(JSON.stringify(q))}`, { signal });
+    const km = r.ok ? (await r.json())?.trip?.summary?.length : null;
+    if (Number.isFinite(km)) return km;
+  } catch (e) {
+    if (signal?.aborted) throw e;
+  }
   const base = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false`;
   let r = await fetch(`${base}&alternatives=3`, { signal });
   if (!r.ok) r = await fetch(base, { signal }); // serveur qui refuse les variantes : itinéraire simple
