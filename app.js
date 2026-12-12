@@ -7,6 +7,7 @@ import {
 } from './logic.js';
 import {
   cityKey, isCoordinates, monthTravel, totalTravel, geocode, routeKm,
+  ROUTES_VERSION, communePoint, findCommune,
 } from './travel.js';
 import {
   loadSaved, persist, askPersistentStorage, makeBackup, readBackup, mergeImport, listSnapshots, clearSnapshots,
@@ -76,10 +77,28 @@ function rememberCommune(name, lat, lon) {
   const key = cityKey(name);
   const old = communes[key];
   if (old && Math.abs(old.lat - lat) < 1e-4 && Math.abs(old.lon - lon) < 1e-4) return;
-  communes[key] = { lat, lon };
+  saveCommune(key, { lat, lon });
   if (old || routes[key] != null) delete routes[key]; // autre ville du même nom : distance à recalculer
-  try { localStorage.setItem(COMMUNES_KEY, JSON.stringify(communes)); } catch { /* stockage plein */ }
   writeRoutes();
+}
+
+// `m: 1` : point de la mairie (méthode Michelin) ; sans, ancien point du centre de la commune, à rafraîchir.
+function saveCommune(key, point) {
+  communes[key] = { ...point, m: 1 };
+  try { localStorage.setItem(COMMUNES_KEY, JSON.stringify(communes)); } catch { /* stockage plein */ }
+}
+
+// Point d'arrivée d'une ville : mairie de la commune, sinon recherche OpenStreetMap (lieu hors liste).
+async function destination(city) {
+  const key = cityKey(city);
+  const known = communes[key];
+  if (known?.m) return known;
+  const point = await findCommune(city, known);
+  if (point) {
+    saveCommune(key, point);
+    return point;
+  }
+  return known ?? await geocode(`${city}, France`);
 }
 
 function writeRoutes() {
@@ -87,11 +106,11 @@ function writeRoutes() {
   try { localStorage.setItem(ROUTES_KEY, JSON.stringify(routes)); } catch { /* stockage plein : recalcul plus tard */ }
 }
 
-// Les distances gardées ne valent que pour l'adresse de départ actuelle.
+// Les distances gardées ne valent que pour l'adresse de départ actuelle et la méthode de calcul actuelle.
 function syncRoutesHome() {
   const home = state.homeAddress ?? '';
-  if (routes._home !== home) {
-    routes = { _home: home };
+  if (routes._home !== home || routes._v !== ROUTES_VERSION) {
+    routes = { _home: home, _v: ROUTES_VERSION };
     writeRoutes();
   }
 }
@@ -115,7 +134,7 @@ async function ensureRoutes() {
     }
     for (const city of todo) {
       try {
-        const to = communes[cityKey(city)] ?? await geocode(`${city}, France`);
+        const to = await destination(city);
         if (to) {
           const km = await routeKm(routes.home, to);
           if (km != null) routes[cityKey(city)] = km;
@@ -522,7 +541,7 @@ function querySuggest() {
     const timer = setTimeout(() => ctrl.abort(), 6000);
     try {
       const by = /^\d{5}$/.test(q) ? `codePostal=${q}` : `nom=${encodeURIComponent(q)}`;
-      const r = await fetch(`https://geo.api.gouv.fr/communes?${by}&fields=nom,codesPostaux,departement,centre&boost=population&limit=6`, { signal: ctrl.signal });
+      const r = await fetch(`https://geo.api.gouv.fr/communes?${by}&fields=nom,codesPostaux,departement,centre,mairie&boost=population&limit=6`, { signal: ctrl.signal });
       const list = r.ok ? await r.json() : [];
       if (ctrl !== suggestCtrl) return;
       renderSuggest(Array.isArray(list) ? list : []);
@@ -538,7 +557,7 @@ function renderSuggest(list) {
   const box = $('#ask-suggest');
   if (!list.length) return hideSuggest();
   box.innerHTML = list.map((c) => {
-    const [lon, lat] = c.centre?.coordinates ?? [];
+    const { lat, lon } = communePoint(c) ?? {};
     const meta = [postcodes(c.codesPostaux), c.departement?.nom].filter(Boolean).join(' · ');
     return `<button type="button" class="suggest-item" role="option" data-nom="${esc(c.nom)}" data-lat="${lat ?? ''}" data-lon="${lon ?? ''}">
       <span class="suggest-name">${esc(c.nom)}</span><span class="suggest-meta">${esc(meta)}</span></button>`;

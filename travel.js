@@ -1,6 +1,6 @@
 // Indemnités de déplacement : barème SAS SICP, calculé sur l'aller-retour depuis le domicile.
-// Le calcul se fait dans la page (sur le téléphone) : distances par la route via OpenStreetMap (adresse -> coordonnées)
-// et OSRM (itinéraire). Les distances sont gardées dans state.routes, une seule fois par ville.
+// Le calcul se fait dans la page (sur le téléphone) : adresse de départ via OpenStreetMap, ville d'arrivée sur sa mairie
+// (geo.api.gouv.fr) et OSRM (itinéraire). Les distances sont gardées dans state.routes, une seule fois par ville.
 
 
 // Tranches appliquées au kilométrage aller-retour (en km entiers).
@@ -80,15 +80,49 @@ export async function geocode(query, signal) {
   return { lat: Number(j[0].lat), lon: Number(j[0].lon) };
 }
 
-// Distance par la route, en km (OSRM).
+// Méthode proche de ViaMichelin (étudiée le 12 déc. 2026) : ville d'arrivée placée sur sa mairie,
+// itinéraire le plus rapide, sauf si une route plus courte n'est que de 10 % plus lente.
+// Changer ce numéro fait recalculer toutes les distances gardées sur les téléphones.
+export const ROUTES_VERSION = 2;
+const SLOWER_OK = 1.1;
+
+// Point d'une commune (geo.api.gouv.fr) : la mairie, sinon le centre de la commune.
+export function communePoint(c) {
+  const [lon, lat] = c?.mairie?.coordinates ?? c?.centre?.coordinates ?? [];
+  return Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+}
+
+// Parmi les itinéraires proposés ({ distance en m, duration en s }), celui que garderait Michelin.
+export function pickRoute(list) {
+  const ok = (list ?? []).filter((r) => Number.isFinite(r.distance) && Number.isFinite(r.duration));
+  if (!ok.length) return null;
+  const fastest = Math.min(...ok.map((r) => r.duration));
+  const near = ok.filter((r) => r.duration <= fastest * SLOWER_OK);
+  return Math.min(...near.map((r) => r.distance)) / 1000;
+}
+
+// Retrouve une commune par son nom. `near` (ancien point gardé) départage les communes de même nom.
+export async function findCommune(name, near, signal) {
+  const url = `https://geo.api.gouv.fr/communes?nom=${encodeURIComponent(name)}&fields=nom,mairie,centre&boost=population&limit=10`;
+  const r = await fetch(url, { signal });
+  if (!r.ok) throw new Error('communes indisponibles');
+  const list = (await r.json()).filter((c) => cityKey(c.nom) === cityKey(name) && communePoint(c));
+  if (!list.length) return null;
+  if (!near) return communePoint(list[0]);
+  const gap = (c) => {
+    const [lon, lat] = c.centre?.coordinates ?? c.mairie.coordinates;
+    return (lat - near.lat) ** 2 + (lon - near.lon) ** 2;
+  };
+  return communePoint(list.reduce((a, b) => (gap(b) < gap(a) ? b : a)));
+}
+
+// Distance par la route, en km (OSRM, jusqu'à 3 itinéraires comparés).
 export async function routeKm(from, to, signal) {
-  const url = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false`;
+  const url = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false&alternatives=3`;
   const r = await fetch(url, { signal });
   if (!r.ok) throw new Error('itinéraire indisponible');
   const j = await r.json();
-  const meters = j.routes?.[0]?.distance;
-  if (!Number.isFinite(meters)) return null;
-  return meters / 1000;
+  return pickRoute(j.routes);
 }
 
 // Suivi global : toutes les indemnités calculées, tous mois confondus.

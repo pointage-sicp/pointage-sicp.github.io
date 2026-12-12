@@ -1,7 +1,7 @@
 // Service worker : l'app s'ouvre tout de suite, même avec un réseau faible ou absent.
 // Chaque mise en ligne change VERSION : la nouvelle version est préchargée en entier, puis remplace l'ancienne
 // d'un bloc (jamais un mélange d'anciens et de nouveaux fichiers).
-const VERSION = '836e76af3db1';
+const VERSION = 'f20b3d78ad57';
 const CACHE = `pointage-${VERSION}`;
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './logic.js', './store.js', './calendar.js', './sheet.js',
