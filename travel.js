@@ -83,7 +83,7 @@ export async function geocode(query, signal) {
 // Méthode proche de ViaMichelin (étudiée le 12 déc. 2026) : ville d'arrivée placée sur sa mairie,
 // itinéraire le plus rapide, sauf si une route plus courte n'est que de 10 % plus lente.
 // Changer ce numéro fait recalculer toutes les distances gardées sur les téléphones.
-export const ROUTES_VERSION = 3;
+export const ROUTES_VERSION = 4;
 const SLOWER_OK = 1.1;
 
 // Point d'une commune (geo.api.gouv.fr) : la mairie, sinon le centre de la commune.
@@ -109,6 +109,16 @@ export function sameTown(communeName, typed) {
   return c === t || c.startsWith(`${t} `) || c.startsWith(`${t}-`);
 }
 
+// Plan B quand OpenStreetMap ne trouve pas la ville : commune de ce nom la plus proche du domicile.
+export async function nearestCommune(name, home, signal) {
+  const url = `https://geo.api.gouv.fr/communes?nom=${encodeURIComponent(name)}&fields=nom,mairie,centre&boost=population&limit=20`;
+  const r = await fetch(url, { signal });
+  if (!r.ok) throw new Error('communes indisponibles');
+  const gap = (p) => (p.lat - home.lat) ** 2 + ((p.lon - home.lon) * Math.cos((home.lat * Math.PI) / 180)) ** 2;
+  const points = (await r.json()).filter((c) => sameTown(c.nom, name)).map(communePoint).filter(Boolean);
+  return points.length ? points.reduce((a, b) => (gap(b) < gap(a) ? b : a)) : null;
+}
+
 // Mairie de la commune où se trouve `point` (jamais une commune homonyme ailleurs en France).
 // Sans commune au même nom à cet endroit, on garde `point`.
 export async function mairieAt(point, typed, signal) {
@@ -121,8 +131,9 @@ export async function mairieAt(point, typed, signal) {
 
 // Distance par la route, en km (OSRM, jusqu'à 3 itinéraires comparés).
 export async function routeKm(from, to, signal) {
-  const url = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false&alternatives=3`;
-  const r = await fetch(url, { signal });
+  const base = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false`;
+  let r = await fetch(`${base}&alternatives=3`, { signal });
+  if (!r.ok) r = await fetch(base, { signal }); // serveur qui refuse les variantes : itinéraire simple
   if (!r.ok) throw new Error('itinéraire indisponible');
   const j = await r.json();
   return pickRoute(j.routes);

@@ -7,7 +7,7 @@ import {
 } from './logic.js';
 import {
   cityKey, isCoordinates, monthTravel, totalTravel, geocode, routeKm,
-  ROUTES_VERSION, communePoint, mairieAt,
+  ROUTES_VERSION, communePoint, mairieAt, nearestCommune,
 } from './travel.js';
 import {
   loadSaved, persist, askPersistentStorage, makeBackup, readBackup, mergeImport, listSnapshots, clearSnapshots,
@@ -90,16 +90,30 @@ function saveCommune(key, point, list = false) {
 
 // Point d'arrivée d'une ville : on la situe (liste des communes, sinon OpenStreetMap), puis on prend la mairie
 // de la commune à cet endroit. Les points de la version 2 (recherche par nom, ex. Vire → Viré) sont refaits.
-async function destination(city) {
+async function destination(city, signal) {
   const key = cityKey(city);
   const known = communes[key];
   if (known?.m === ROUTES_VERSION) return known;
-  const trusted = known && (!known.m || known.list);
-  const base = trusted ? known : await geocode(`${city}, France`);
+  const trusted = known && (!known.m || known.list || known.m >= 3);
+  const base = trusted ? known
+    : await geocode(`${city}, France`, signal) ?? await nearestCommune(city, routes.home, signal);
   if (!base) return null;
-  const point = await mairieAt(base, city);
+  let point = base;
+  try {
+    point = await mairieAt(base, city, signal);
+  } catch {
+    // base des communes indisponible : on garde le point de la ville
+  }
   saveCommune(key, point, Boolean(known?.list));
   return point;
+}
+
+// Signal qui coupe une requête trop longue (sinon un réseau figé bloquerait tous les calculs).
+function timeoutSignal(ms) {
+  if (AbortSignal.timeout) return AbortSignal.timeout(ms);
+  const ctrl = new AbortController();
+  setTimeout(() => ctrl.abort(), ms);
+  return ctrl.signal;
 }
 
 function writeRoutes() {
@@ -126,22 +140,25 @@ async function ensureRoutes() {
   routing = true;
   try {
     if (!routes.home) {
-      const h = await geocode(state.homeAddress);
+      const h = await geocode(state.homeAddress, timeoutSignal(15000));
       if (!h) {
         toast('Adresse de départ introuvable : vérifie-la dans Réglages.');
         return;
       }
       routes.home = h;
     }
+    let failures = 0;
     for (const city of todo) {
       try {
-        const to = await destination(city);
+        const signal = timeoutSignal(15000);
+        const to = await destination(city, signal);
         if (to) {
-          const km = await routeKm(routes.home, to);
+          const km = await routeKm(routes.home, to, signal);
           if (km != null) routes[cityKey(city)] = km;
         }
       } catch {
-        return; // réseau indisponible : on réessaiera à la prochaine ouverture
+        // Une ville en échec ne bloque pas les suivantes ; 3 échecs : réseau indisponible, on réessaiera plus tard.
+        if (++failures >= 3) return;
       }
       writeRoutes();
       renderTravel();
