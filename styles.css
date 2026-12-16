@@ -588,3 +588,172 @@ body.viewing .own-only { display: none !important; }
   background: var(--surface);
 }
 .new-code .code { font-size: 2.2rem; font-weight: 500; letter-spacing: 0.18em; font-variant-numeric: tabular-nums; user-select: all; -webkit-user-select: all; }
+
+/* --- Démo d'installation : un téléphone dessiné refait les gestes en boucle (11 s, 4 étapes de 25 %) ---
+   Les étapes : 0-25 %, 25-50 %, 50-75 %, 75-100 %. Seuls transform et opacity bougent. */
+.install h1 { font-size: clamp(2rem, 8.4vw, 2.4rem); }
+.demo { --demo: 11s; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 20px 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.phone { width: 192px; height: 332px; padding: 6px; border-radius: 32px; background: #1c1a18; box-shadow: 0 12px 28px rgba(42, 38, 35, 0.18); flex: none; }
+.ph-screen { position: relative; width: 180px; height: 320px; overflow: hidden; border-radius: 26px; background: #ebe7e1; color: #2a2623; font-size: 9.5px; line-height: 1.2; }
+.demo:not([data-os="android"]) .ph-screen[data-os="android"], .demo[data-os="android"] .ph-screen[data-os="ios"] { display: none; }
+.ph-screen img { display: block; border-radius: 22.5%; }
+.ph-sprite { position: absolute; width: 0; height: 0; }
+.ph-screen svg { width: 11px; height: 11px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Page de l'appli, en gris */
+.ph-page { position: absolute; inset: 26px 14px 0; display: flex; flex-direction: column; gap: 8px; }
+.ph-screen[data-os="android"] .ph-page { top: 44px; }
+.ph-wm { font-weight: 500; letter-spacing: 0.04em; font-size: 9px; }
+.ph-l { display: block; height: 9px; width: 72%; border-radius: 5px; background: #d6cfc5; }
+.ph-l.ph-short { width: 50%; }
+.ph-card { display: block; height: 52px; border-radius: 10px; background: #f6f3ee; border: 1px solid #d6cfc5; }
+
+/* Barre d'adresse : en bas sur iPhone, en haut sur Android */
+.ph-bar { position: absolute; left: 8px; right: 8px; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 0 0 12px; border-radius: 14px; background: #fbfaf7; box-shadow: 0 1px 4px rgba(42, 38, 35, 0.16); }
+.ph-screen[data-os="ios"] .ph-bar { bottom: 10px; gap: 6px; padding: 0; background: none; box-shadow: none; }
+.ph-screen[data-os="ios"] .ph-url { flex: 1; height: 28px; line-height: 28px; padding-left: 12px; border-radius: 14px; background: #fbfaf7; box-shadow: 0 1px 4px rgba(42, 38, 35, 0.16); }
+.ph-screen[data-os="ios"] .ph-dots { height: 28px; line-height: 26px; border-radius: 50%; background: #fbfaf7; box-shadow: 0 1px 4px rgba(42, 38, 35, 0.16); }
+.ph-screen[data-os="android"] .ph-bar { top: 6px; height: 28px; border-radius: 8px; }
+.ph-url { color: #6b645d; font-size: 8.5px; }
+.ph-dots { width: 28px; text-align: center; font-size: 15px; font-weight: 600; }
+
+/* Menus, feuille de partage, fenêtres */
+.ph-menu, .ph-sheet, .ph-add, .ph-dialog { position: absolute; background: #fbfaf7; opacity: 0; }
+.ph-row { position: relative; display: flex; align-items: center; gap: 7px; height: 24px; padding: 0 10px; white-space: nowrap; }
+.ph-menu { padding: 4px 0; border-radius: 12px; box-shadow: 0 8px 22px rgba(42, 38, 35, 0.22); }
+.ph-screen[data-os="ios"] .ph-menu { right: 8px; bottom: 44px; width: 128px; transform-origin: 100% 100%; }
+.ph-screen[data-os="android"] .ph-menu { right: 4px; top: 32px; width: 164px; border-radius: 6px; transform-origin: 100% 0; }
+.ph-tools { display: flex; justify-content: space-around; align-items: center; height: 24px; margin-bottom: 2px; border-bottom: 1px solid #e3ddd4; }
+.ph-app { display: flex; align-items: center; gap: 8px; }
+.ph-app img { width: 30px; height: 30px; }
+.ph-app small { display: block; color: #6b645d; font-size: 7.5px; }
+.ph-sheet { left: 0; right: 0; top: 60px; bottom: 0; padding: 10px 0; border-radius: 18px 18px 0 0; box-shadow: 0 -6px 18px rgba(42, 38, 35, 0.14); transform: translateY(100%); }
+.ph-sheet .ph-app { height: 36px; padding: 0 12px 6px; margin-bottom: 8px; border-bottom: 1px solid #e3ddd4; }
+.ph-acts { display: grid; grid-template-columns: repeat(4, 1fr); padding: 0 6px; margin-bottom: 10px; }
+.ph-acts span { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 6.5px; color: #5c554f; white-space: nowrap; }
+.ph-acts i { position: relative; z-index: 0; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #ebe7e1; color: #2a2623; }
+.ph-acts svg { width: 12px; height: 12px; }
+.ph-list { margin: 0 8px; padding: 2px 0; border-radius: 10px; background: #f1ede7; }
+.ph-add { inset: 0; padding: 14px 12px; transform: translateY(100%); }
+.ph-add-head { display: flex; align-items: center; gap: 6px; height: 24px; margin-bottom: 16px; }
+.ph-add-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.ph-x { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: #ebe7e1; }
+.ph-add-head b { position: relative; flex: none; padding: 5px 9px; border-radius: 12px; background: #2a2623; color: #fbfaf7; font-weight: 600; }
+.ph-add .ph-app img { width: 40px; height: 40px; }
+.ph-add .ph-app span { flex: 1; padding: 6px 8px; border-radius: 8px; background: #ebe7e1; }
+.ph-switch { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; padding: 8px; border-radius: 8px; background: #ebe7e1; }
+.ph-switch i { width: 26px; height: 15px; border-radius: 8px; background: #5d6a55; position: relative; }
+.ph-switch i::after { content: ""; position: absolute; right: 2px; top: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; }
+.ph-dialog { left: 14px; right: 14px; top: 96px; padding: 12px 12px 8px; border-radius: 14px; box-shadow: 0 0 0 200px rgba(28, 26, 24, 0.32), 0 10px 24px rgba(28, 26, 24, 0.3); transform: scale(0.94); }
+.ph-dialog > b { display: block; margin-bottom: 10px; font-weight: 500; font-size: 10.5px; }
+.ph-btns { display: flex; justify-content: flex-end; gap: 4px; margin-top: 10px; }
+.ph-btns span { position: relative; padding: 5px 7px; border-radius: 12px; font-weight: 600; color: #45403b; }
+
+/* Toucher : léger fond sur ce que le doigt touche */
+.ph-hit-1::before, .ph-hit-2::before, .ph-hit-3::before, .ph-hit-m::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 6px; background: #d6cfc5; opacity: 0; }
+.ph-acts .ph-hit-m::before { inset: 0; border-radius: 50%; background: #b8afa3; }
+.ph-row.ph-hit-1, .ph-row.ph-hit-2, .ph-hit-3 { position: relative; z-index: 0; }
+.ph-add-head .ph-hit-3::before { inset: -3px; border-radius: 15px; background: #b8afa3; }
+
+/* Écran d'accueil */
+.ph-home { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, 32px); grid-auto-rows: 52px; justify-content: space-evenly; align-content: start; padding-top: 40px; background: linear-gradient(165deg, #cfc6ba, #8f857a); opacity: 0; }
+.ph-home i { width: 32px; height: 32px; border-radius: 22.5%; background: rgba(255, 255, 255, 0.4); }
+.ph-home b { display: flex; flex-direction: column; align-items: center; gap: 3px; font-weight: 400; font-size: 7px; color: #fff; }
+.ph-home b img { width: 32px; height: 32px; transform: scale(0.6); opacity: 0; }
+
+/* Doigt */
+.ph-finger { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border-radius: 50%; background: rgba(42, 38, 35, 0.3); border: 2px solid rgba(255, 255, 255, 0.9); box-shadow: 0 2px 8px rgba(28, 26, 24, 0.3); opacity: 0; }
+
+.demo .ph-screen * { animation-duration: var(--demo); animation-iteration-count: infinite; animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1); animation-fill-mode: both; }
+.demo .ph-hit-1::before, .demo .ph-hit-2::before, .demo .ph-hit-3::before, .demo .ph-hit-m::before { animation: none var(--demo) cubic-bezier(0.23, 1, 0.32, 1) infinite both; }
+
+/* iPhone (iOS 26) : ⋯ (13 %), Partager (20 %), En voir plus (31 %), Sur l'écran d'accueil (40 %), Ajouter (63 %), icône (85 %) */
+[data-os="ios"] .ph-finger { animation-name: finger-ios; }
+@keyframes finger-ios {
+  0%, 5% { opacity: 0; transform: translate(150px, 330px); }
+  7% { opacity: 1; transform: translate(150px, 320px); }
+  12% { transform: translate(158px, 296px) scale(1); }
+  13% { transform: translate(158px, 296px) scale(0.8); }
+  15% { transform: translate(158px, 296px) scale(1); }
+  19% { transform: translate(108px, 212px) scale(1); }
+  20% { transform: translate(108px, 212px) scale(0.8); }
+  22%, 24% { transform: translate(108px, 212px) scale(1); }
+  30% { transform: translate(153px, 286px) scale(1); }
+  31% { transform: translate(153px, 286px) scale(0.8); }
+  33%, 34% { transform: translate(153px, 286px) scale(1); }
+  39% { transform: translate(90px, 223px) scale(1); }
+  40% { transform: translate(90px, 223px) scale(0.8); }
+  42%, 52% { transform: translate(90px, 223px) scale(1); }
+  62% { transform: translate(143px, 26px) scale(1); }
+  63% { transform: translate(143px, 26px) scale(0.8); }
+  65%, 77% { transform: translate(143px, 26px) scale(1); }
+  84% { opacity: 1; transform: translate(69px, 108px) scale(1); }
+  85% { transform: translate(69px, 108px) scale(0.8); }
+  87%, 92% { opacity: 1; transform: translate(69px, 108px) scale(1); }
+  96%, 100% { opacity: 0; transform: translate(69px, 108px) scale(1); }
+}
+[data-os="ios"] .ph-menu { animation-name: menu; }
+[data-os="ios"] .ph-hit-1::before { animation-name: hit-1; }
+[data-os="ios"] .ph-sheet { animation-name: sheet; }
+[data-os="ios"] .ph-hit-m::before { animation-name: hit-m; }
+[data-os="ios"] .ph-hit-2::before { animation-name: hit-2-ios; }
+[data-os="ios"] .ph-add { animation-name: add; }
+[data-os="ios"] .ph-hit-3::before { animation-name: hit-3; }
+@keyframes menu { 0%, 14% { opacity: 0; transform: scale(0.92); } 16%, 22% { opacity: 1; transform: none; } 25%, 100% { opacity: 0; transform: scale(0.96); } }
+@keyframes hit-1 { 0%, 19% { opacity: 0; } 20%, 22% { opacity: 1; } 24%, 100% { opacity: 0; } }
+@keyframes sheet { 0%, 23% { opacity: 1; transform: translateY(100%); } 27%, 32% { opacity: 1; transform: translateY(159px); } 36%, 51% { opacity: 1; transform: none; } 52%, 100% { opacity: 0; transform: none; } }
+@keyframes hit-m { 0%, 30% { opacity: 0; } 31%, 33% { opacity: 1; } 35%, 100% { opacity: 0; } }
+@keyframes hit-2-ios { 0%, 39% { opacity: 0; } 40%, 46% { opacity: 1; } 48%, 100% { opacity: 0; } }
+@keyframes add { 0%, 45% { opacity: 1; transform: translateY(100%); } 50%, 77% { opacity: 1; transform: none; } 78%, 100% { opacity: 0; transform: none; } }
+@keyframes hit-3 { 0%, 62% { opacity: 0; } 63%, 70% { opacity: 1; } 72%, 100% { opacity: 0; } }
+
+/* Android : ⋮ (13 %), Installer et créer un raccourci (38 %), Installer (63 %), icône (85 %) */
+[data-os="android"] .ph-finger { animation-name: finger-android; }
+@keyframes finger-android {
+  0%, 5% { opacity: 0; transform: translate(150px, 200px); }
+  7% { opacity: 1; transform: translate(150px, 180px); }
+  12% { transform: translate(158px, 20px) scale(1); }
+  13% { transform: translate(158px, 20px) scale(0.8); }
+  15%, 29% { transform: translate(158px, 20px) scale(1); }
+  37% { transform: translate(100px, 122px) scale(1); }
+  38% { transform: translate(100px, 122px) scale(0.8); }
+  40%, 52% { transform: translate(100px, 122px) scale(1); }
+  62% { transform: translate(132px, 182px) scale(1); }
+  63% { transform: translate(132px, 182px) scale(0.8); }
+  65%, 77% { transform: translate(132px, 182px) scale(1); }
+  84% { opacity: 1; transform: translate(69px, 108px) scale(1); }
+  85% { transform: translate(69px, 108px) scale(0.8); }
+  87%, 92% { opacity: 1; transform: translate(69px, 108px) scale(1); }
+  96%, 100% { opacity: 0; transform: translate(69px, 108px) scale(1); }
+}
+[data-os="android"] .ph-menu { animation-name: menu-android; }
+[data-os="android"] .ph-hit-2::before { animation-name: hit-2; }
+[data-os="android"] .ph-dialog { animation-name: dialog; }
+[data-os="android"] .ph-hit-3::before { animation-name: hit-3; }
+@keyframes menu-android { 0%, 14% { opacity: 0; transform: scale(0.92); } 16%, 46% { opacity: 1; transform: none; } 49%, 100% { opacity: 0; transform: scale(0.96); } }
+@keyframes hit-2 { 0%, 37% { opacity: 0; } 38%, 46% { opacity: 1; } 48%, 100% { opacity: 0; } }
+@keyframes dialog { 0%, 47% { opacity: 0; transform: scale(0.94); } 51%, 76% { opacity: 1; transform: none; } 78%, 100% { opacity: 0; transform: none; } }
+
+/* Écran d'accueil et nouvelle icône, communs aux deux */
+.demo .ph-home { animation-name: home; }
+.demo .ph-home b img { animation-name: home-icon; }
+@keyframes home { 0%, 73% { opacity: 0; } 77%, 94% { opacity: 1; } 99%, 100% { opacity: 0; } }
+@keyframes home-icon { 0%, 76% { opacity: 0; transform: scale(0.6); } 80%, 84% { opacity: 1; transform: none; } 85% { transform: scale(0.9); } 87%, 100% { opacity: 1; transform: none; } }
+
+/* Légendes : empilées, chacune visible pendant son quart du cycle */
+.demo-steps { list-style: none; counter-reset: step; display: grid; width: 100%; margin: 0; padding: 0; }
+.demo-steps li { grid-area: 1 / 1; display: flex; gap: 10px; align-items: baseline; counter-increment: step; color: var(--ink); opacity: 0; animation: caption var(--demo) infinite both; }
+.demo-steps li::before { content: counter(step); flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line-strong); color: var(--ink-2); font-size: 0.8rem; transform: translateY(-1px); }
+.demo-steps li:nth-child(2) { animation-delay: calc(var(--demo) * -0.75); }
+.demo-steps li:nth-child(3) { animation-delay: calc(var(--demo) * -0.5); }
+.demo-steps li:nth-child(4) { animation-delay: calc(var(--demo) * -0.25); }
+@keyframes caption { 0% { opacity: 0; transform: translateY(4px); } 2%, 23% { opacity: 1; transform: none; } 25%, 100% { opacity: 0; transform: translateY(-4px); } }
+
+@media (max-height: 740px) { .phone { zoom: 0.84; } }
+/* Mouvement réduit : pas de téléphone animé, les 4 gestes en liste. */
+@media (prefers-reduced-motion: reduce) {
+  .demo .phone { display: none; }
+  .demo-steps { display: flex; flex-direction: column; gap: 10px; }
+  .demo-steps li { opacity: 1; }
+}
+.install .status:empty { display: none; }

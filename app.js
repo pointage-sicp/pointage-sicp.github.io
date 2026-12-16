@@ -1858,16 +1858,19 @@ async function closeWelcome(saveFields) {
 
 // --- Écran « Installe Pointage » : à chaque ouverture dans le navigateur d'un téléphone ----------------
 const INSTALL_SKIP = 'pointage:install-skip';
+// Les 4 gestes, tels qu’Apple et Google les décrivent (iOS 26, Chrome Android, déc. 2026). La démo animée les suit.
 const INSTALL_STEPS = {
   ios: [
-    'Touche le bouton Partager (le carré avec une flèche vers le haut). Sur les iPhone récents, il est dans le menu « ⋯ » de Safari.',
-    'Fais défiler et choisis « Sur l’écran d’accueil ».',
-    'Touche « Ajouter », puis ouvre Pointage depuis sa nouvelle icône.',
+    'Touche ⋯ à droite de l’adresse, puis « Partager ».',
+    'Touche « En voir plus », puis « Sur l’écran d’accueil ».',
+    'Laisse « Ouvrir comme app web » activé et touche « Ajouter ».',
+    'Ouvre Pointage depuis sa nouvelle icône et connecte-toi.',
   ],
   android: [
-    'Touche le menu ⋮ du navigateur, en haut à droite.',
-    'Choisis « Installer l’application » ou « Ajouter à l’écran d’accueil ».',
-    'Ouvre ensuite Pointage depuis sa nouvelle icône.',
+    'Touche ⋮ en haut à droite.',
+    'Choisis « Installer et créer un raccourci ».',
+    'Confirme avec « Installer ».',
+    'Ouvre Pointage depuis sa nouvelle icône et connecte-toi.',
   ],
 };
 
@@ -1879,27 +1882,24 @@ function wantsInstall() {
   return IS_TOUCH && !skipped;
 }
 
-let installSteps = false; // gestes affichés : iPhone, ou Android sans fenêtre d'installation disponible
 function renderInstall() {
   const box = $('#install');
   if (!box || box.hidden) return;
-  $('#btn-install').hidden = installDone || installSteps;
-  const steps = installDone || !installSteps ? [] : IS_IOS ? INSTALL_STEPS.ios : INSTALL_STEPS.android;
-  $('#install-steps').innerHTML = steps.map((s) => `<li>${esc(s)}</li>`).join('');
-  $('#install-steps').hidden = !steps.length;
+  const os = IS_IOS ? 'ios' : 'android';
+  // Android : la fenêtre d’installation du téléphone en un toucher, quand Chrome la propose.
+  $('#btn-install').hidden = installDone || !installPrompt;
+  $('#install-demo').hidden = installDone;
+  $('#install-demo').dataset.os = os;
+  const list = $('#install-steps');
+  if (list.dataset.os !== os) {
+    list.innerHTML = INSTALL_STEPS[os].map((s) => `<li>${esc(s)}</li>`).join('');
+    list.dataset.os = os;
+  }
 }
 
 function bindInstall() {
   $('#btn-install').addEventListener('click', async () => {
-    if (!installPrompt) {
-      // iPhone : Apple ne permet à aucun site de s'installer en un toucher. Ailleurs : navigateur sans fenêtre d'installation.
-      installSteps = true;
-      $('#install-status').textContent = IS_IOS
-        ? 'Sur iPhone, Apple ne permet pas l’installation en un toucher. Fais ces 3 gestes dans Safari :'
-        : 'Ton navigateur n’ouvre pas la fenêtre d’installation. Fais ces 3 gestes :';
-      renderInstall();
-      return;
-    }
+    if (!installPrompt) return;
     const prompt = installPrompt;
     installPrompt = null;
     prompt.prompt();

@@ -47,10 +47,57 @@
     <div class="auth-card">
       <span class="wordmark">Pointage</span>
       <h1 id="install-title">Installe Pointage sur ton téléphone</h1>
-      <p class="muted">L’application s’ouvre ensuite depuis son icône, comme une vraie app. Connecte-toi depuis l’icône : le navigateur garde des données à part.</p>
+      <p class="muted">Installe l’appli directement sur ton téléphone : elle s’ouvre en un geste depuis ton écran d’accueil, et tes jours y sont en sécurité.</p>
       <button type="button" class="btn btn-primary" id="btn-install" hidden>Installer l’application</button>
       <p class="status" id="install-status" aria-live="polite"></p>
-      <ol class="steps" id="install-steps" hidden></ol>
+      <!-- Démo en boucle : un téléphone dessiné refait les gestes, la légende suit l'étape en cours. -->
+      <figure class="demo" id="install-demo">
+        <div class="phone" aria-hidden="true">
+          <svg class="ph-sprite">
+            <symbol id="ic-share" viewBox="0 0 24 24"><path d="M12 14V3M8 7l4-4 4 4M7 10H5v11h14V10h-2"/></symbol>
+            <symbol id="ic-more" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+            <symbol id="ic-home" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></symbol>
+            <symbol id="ic-book" viewBox="0 0 24 24"><path d="M7 3h10v18l-5-4-5 4z"/></symbol>
+            <symbol id="ic-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="12" rx="2"/><path d="M15 9V4H4v12h5"/></symbol>
+            <symbol id="ic-read" viewBox="0 0 24 24"><circle cx="6.5" cy="14" r="3.5"/><circle cx="17.5" cy="14" r="3.5"/><path d="M10 14h4"/></symbol>
+            <symbol id="ic-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
+            <symbol id="ic-find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.4-4.4"/></symbol>
+            <symbol id="ic-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+            <symbol id="ic-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
+            <symbol id="ic-fwd" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+            <symbol id="ic-dl" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+            <symbol id="ic-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+            <symbol id="ic-reload" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v5h-5"/></symbol>
+            <symbol id="ic-install" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/></symbol>
+          </svg>
+          <div class="ph-screen" data-os="ios">
+            <div class="ph-page"><span class="ph-wm">Pointage</span><i class="ph-l"></i><i class="ph-l ph-short"></i><i class="ph-card"></i><i class="ph-card"></i></div>
+            <div class="ph-bar"><span class="ph-url">pointage-sicp.github.io</span><span class="ph-dots">⋯</span></div>
+            <div class="ph-menu"><span class="ph-row ph-hit-1"><svg><use href="#ic-share"/></svg>Partager</span><span class="ph-row"><svg><use href="#ic-book"/></svg>Ajouter un signet</span><span class="ph-row"><svg><use href="#ic-plus"/></svg>Nouvel onglet</span></div>
+            <div class="ph-sheet">
+              <div class="ph-app"><img src="icons/icon-180.png" alt=""><span>Pointage<small>pointage-sicp.github.io</small></span></div>
+              <div class="ph-acts"><span><i><svg><use href="#ic-copy"/></svg></i>Copier</span><span><i><svg><use href="#ic-book"/></svg></i>Signet</span><span><i><svg><use href="#ic-read"/></svg></i>Liste</span><span><i class="ph-hit-m"><svg><use href="#ic-more"/></svg></i>En voir plus</span></div>
+              <div class="ph-list"><span class="ph-row"><svg><use href="#ic-star"/></svg>Ajouter aux favoris</span><span class="ph-row"><svg><use href="#ic-find"/></svg>Rechercher dans la page</span><span class="ph-row ph-hit-2"><svg><use href="#ic-home"/></svg>Sur l’écran d’accueil</span></div>
+            </div>
+            <div class="ph-add">
+              <div class="ph-add-head"><i class="ph-x"><svg><use href="#ic-x"/></svg></i><span>Sur l’écran d’accueil</span><b class="ph-hit-3">Ajouter</b></div>
+              <div class="ph-app"><img src="icons/icon-180.png" alt=""><span>Pointage</span></div>
+              <div class="ph-switch"><span>Ouvrir comme app web</span><i></i></div>
+            </div>
+            <div class="ph-home"><i></i><i></i><i></i><i></i><i></i><b><img src="icons/icon-180.png" alt=""><span>Pointage</span></b><i></i><i></i></div>
+            <i class="ph-finger"></i>
+          </div>
+          <div class="ph-screen" data-os="android">
+            <div class="ph-bar"><span class="ph-url">pointage-sicp.github.io</span><span class="ph-dots">⋮</span></div>
+            <div class="ph-page"><span class="ph-wm">Pointage</span><i class="ph-l"></i><i class="ph-l ph-short"></i><i class="ph-card"></i><i class="ph-card"></i></div>
+            <div class="ph-menu"><div class="ph-tools"><svg><use href="#ic-fwd"/></svg><svg><use href="#ic-star"/></svg><svg><use href="#ic-dl"/></svg><svg><use href="#ic-info"/></svg><svg><use href="#ic-reload"/></svg></div><span class="ph-row"><svg><use href="#ic-plus"/></svg>Nouvel onglet</span><span class="ph-row"><svg><use href="#ic-book"/></svg>Favoris</span><span class="ph-row ph-hit-2"><svg><use href="#ic-install"/></svg>Installer et créer un raccourci</span><span class="ph-row"><svg><use href="#ic-share"/></svg>Partager…</span></div>
+            <div class="ph-dialog"><b>Installer l’application ?</b><div class="ph-app"><img src="icons/icon-180.png" alt=""><span>Pointage<small>pointage-sicp.github.io</small></span></div><div class="ph-btns"><span>Annuler</span><span class="ph-hit-3">Installer</span></div></div>
+            <div class="ph-home"><i></i><i></i><i></i><i></i><i></i><b><img src="icons/icon-180.png" alt=""><span>Pointage</span></b><i></i><i></i></div>
+            <i class="ph-finger"></i>
+          </div>
+        </div>
+        <ol class="demo-steps" id="install-steps"></ol>
+      </figure>
       <button type="button" class="link" id="install-skip">Continuer dans le navigateur</button>
     </div>
   </section>
