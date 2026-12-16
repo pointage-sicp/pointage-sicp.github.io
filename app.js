@@ -347,8 +347,8 @@ const recoverDays = () => (recover?.days ?? []).filter((d) => !state.places[d] &
 
 // Mode clair ou sombre, propre à ce téléphone. Le script du <head> l'applique avant le premier affichage.
 const THEME_KEY = 'pointage:theme';
-// Anthracite : fond gris anthracite en léger dégradé (3e apparence, à côté de Clair et Sombre).
-const THEME_BG = { light: '#ebe7e1', dark: '#1c1a18', anthracite: '#2f2a27' };
+// Dégradé (clé « anthracite ») : fond sombre en léger dégradé (3e apparence, à côté de Clair et Sombre).
+const THEME_BG = { light: '#ebe7e1', dark: '#1c1a18', anthracite: '#211e1c' };
 const themeOf = (t) => (THEME_BG[t] ? t : 'light');
 
 function setTheme(theme) {

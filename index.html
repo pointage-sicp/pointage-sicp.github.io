@@ -11,7 +11,7 @@
     // Mode clair ou sombre choisi dans Réglages, posé avant le premier affichage (pas de passage du clair au sombre).
     (function () {
       var t = 'light';
-      var BG = { light: '#ebe7e1', dark: '#1c1a18', anthracite: '#2f2a27' };
+      var BG = { light: '#ebe7e1', dark: '#1c1a18', anthracite: '#211e1c' };
       try { t = localStorage.getItem('pointage:theme'); } catch (e) {}
       if (!BG[t]) t = 'light';
       var bg = BG[t];
@@ -286,7 +286,7 @@
         <div class="actions-trio theme-pick" role="group" aria-label="Apparence">
           <button type="button" class="btn btn-outline" data-theme-pick="light" aria-pressed="true">Clair</button>
           <button type="button" class="btn btn-outline" data-theme-pick="dark" aria-pressed="false">Sombre</button>
-          <button type="button" class="btn btn-outline" data-theme-pick="anthracite" aria-pressed="false">Anthracite</button>
+          <button type="button" class="btn btn-outline" data-theme-pick="anthracite" aria-pressed="false">Dégradé</button>
         </div>
       </div>
 

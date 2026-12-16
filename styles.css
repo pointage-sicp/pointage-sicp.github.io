@@ -43,21 +43,21 @@
   color-scheme: dark;
 }
 
-/* Anthracite : le gris ardoise de l'appli, en fond, avec un léger dégradé (lumière qui tombe du haut). */
+/* Dégradé (clé « anthracite ») : aussi sombre que le mode Sombre, avec un léger dégradé (lumière qui tombe du haut). */
 :root[data-theme="anthracite"] {
-  --bg: #2f2a27;
-  --surface: #3a3531;
-  --raised: #3f3935;
-  --ink: #f3eee7;
-  --ink-2: #d2c9be;
-  --muted: #a99f94;
-  --line: #4a433e;
-  --line-strong: #61594f;
-  --accent: #efe9e1;
-  --on-accent: #2a2623;
-  --fill: #a59b8f;
-  --ok: #b6c2a9;
-  --danger: #e59a88;
+  --bg: #1c1a18;
+  --surface: #252220;
+  --raised: #2c2926;
+  --ink: #eee9e2;
+  --ink-2: #c4bcb2;
+  --muted: #978e84;
+  --line: #3a3531;
+  --line-strong: #4f4943;
+  --accent: #e7e1d9;
+  --on-accent: #23201d;
+  --fill: #7d756c;
+  --ok: #a7b39a;
+  --danger: #d98a7a;
   color-scheme: dark;
 }
 :root[data-theme="anthracite"] body { background: transparent; }
@@ -68,8 +68,8 @@
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(130% 60% at 50% -8%, rgba(255, 245, 232, 0.10), transparent 62%),
-    linear-gradient(172deg, #3b3632 0%, #2c2825 48%, #211e1c 100%);
+    radial-gradient(130% 55% at 50% -8%, rgba(255, 245, 232, 0.06), transparent 62%),
+    linear-gradient(172deg, #272320 0%, #1c1a18 50%, #121110 100%);
 }
 :root[data-theme="anthracite"] .credits,
 :root[data-theme="anthracite"] .topbar { background: transparent; } /* en-tête « Pointage 12 / 12 » fondu dans le dégradé */
