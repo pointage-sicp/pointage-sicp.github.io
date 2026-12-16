@@ -221,7 +221,7 @@ const idbPut = async (key, value) => (await withStore('readwrite', (s) => s.put(
 const idbKeys = async () => (await withStore('readonly', (s) => s.getAllKeys()))?.value ?? [];
 const idbDelete = async (key) => (await withStore('readwrite', (s) => s.delete(key))) !== null;
 
-function readLocal(key) {
+export function readLocal(key) {
   try {
     return JSON.parse(localStorage.getItem(key) ?? 'null');
   } catch {

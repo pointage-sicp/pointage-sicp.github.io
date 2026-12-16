@@ -7,7 +7,7 @@
   --raised: #fbfaf7;
   --ink: #2a2623;         /* ardoise chaude */
   --ink-2: #5c554f;
-  --muted: #8a8279;       /* gris taupe */
+  --muted: #6b645d;       /* gris taupe, contraste 4,7:1 sur le fond */
   --line: #d6cfc5;        /* joint de mortier */
   --line-strong: #b8afa3;
   --accent: #45403b;      /* bouton principal */
@@ -23,25 +23,7 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #1c1a18;
-    --surface: #252220;
-    --raised: #2c2926;
-    --ink: #eee9e2;
-    --ink-2: #c4bcb2;
-    --muted: #978e84;
-    --line: #3a3531;
-    --line-strong: #4f4943;
-    --accent: #e7e1d9;
-    --on-accent: #23201d;
-    --fill: #7d756c;
-    --ok: #a7b39a;
-    --danger: #d98a7a;
-    color-scheme: dark;
-  }
-}
-
+/* Mode sombre : choisi dans Réglages ; le script du <head> pose toujours data-theme. */
 :root[data-theme="dark"] {
   --bg: #1c1a18;
   --surface: #252220;
@@ -79,7 +61,7 @@ body {
   font-family: var(--font);
   font-size: 16px;
   line-height: 1.5;
-  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
 }
 
 /* Icônes seulement : la feuille de pointage (SVG) garde ses propres traits. */
@@ -133,7 +115,6 @@ main {
 main:has(#view-sheet:not([hidden])) { max-width: 1160px; }
 
 .view { display: flex; flex-direction: column; gap: 22px; }
-.view[hidden] { display: none; }
 
 .date-line { margin: 0; color: var(--muted); font-size: 1rem; }
 
@@ -196,9 +177,7 @@ h2 { font-size: 1.75rem; line-height: 1.15; }
   text-decoration-color: var(--line-strong);
   cursor: pointer;
 }
-.link[hidden] { display: none; }
 #btn-gcal, #w-gcal { align-self: flex-start; }
-[data-notif][hidden] { display: none; }
 
 /* --- Boutons ---------------------------------------------------------------- */
 
@@ -226,7 +205,6 @@ a.btn { text-decoration: none; text-align: center; }
 .btn svg { width: 20px; height: 20px; flex: none; }
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: 0.55; cursor: default; }
-.btn[hidden] { display: none; }
 
 .btn-primary { background: var(--accent); color: var(--on-accent); }
 .btn-outline { background: transparent; border-color: var(--line-strong); color: var(--ink); }
@@ -291,7 +269,6 @@ a.btn { text-decoration: none; text-align: center; }
   color: var(--ink-2);
   cursor: pointer;
 }
-.note-row[hidden] { display: none; }
 .note-row svg { width: 20px; height: 20px; flex: none; margin-top: 2px; color: var(--muted); }
 
 /* --- Ma feuille ---------------------------------------------------------------- */
@@ -343,9 +320,7 @@ a.btn { text-decoration: none; text-align: center; }
 .field input:focus, #ask-input:focus { outline: none; border-color: var(--ink); }
 
 .group { display: flex; flex-direction: column; gap: 10px; padding-top: 18px; border-top: 1px solid var(--line); }
-.group[hidden] { display: none; }
 /* Administration : cachée derrière une petite flèche, tout en bas des réglages. */
-.admin-wrap[hidden] { display: none; }
 .admin-secret > summary {
   list-style: none;
   display: grid;
@@ -452,7 +427,7 @@ dialog::backdrop { background: rgba(28, 26, 24, 0.42); }
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(110px + env(safe-area-inset-bottom, 0px));
   z-index: 30;
   transform: translateX(-50%);
   max-width: calc(100% - 40px);
@@ -463,7 +438,6 @@ dialog::backdrop { background: rgba(28, 26, 24, 0.42); }
   font-weight: 500;
   box-shadow: 0 10px 30px rgba(28, 26, 24, 0.22);
 }
-.toast[hidden] { display: none; }
 .toast.show { animation: toast-in 0.25s var(--ease); }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
@@ -483,7 +457,6 @@ dialog::backdrop { background: rgba(28, 26, 24, 0.42); }
   #print-area { display: block; }
   #print-area svg { display: block; width: 297mm; height: 210mm; }
 }
-.missing[hidden] { display: none; }
 
 /* --- Bandeau Safari, jours retrouvés, copies datées --- */
 .banner {
@@ -558,8 +531,6 @@ dialog::backdrop { background: rgba(28, 26, 24, 0.42); }
   justify-content: space-between; /* crédits à gauche, version à droite */
   gap: 12px;
 }
-body { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
-.toast { bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
 .tabs button span { white-space: nowrap; font-size: 0.7rem; }
 
 /* --- Compte : connexion, feuille d'un autre, administration --- */
@@ -580,7 +551,6 @@ body { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 .install { z-index: 60; }
 body.locked { overflow: hidden; }
 .auth-preview { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 12px; font-size: 0.88rem; color: var(--muted); }
-.auth-preview[hidden] { display: none; }
 .auth-preview .link { font-weight: 600; color: var(--ink); }
 body.locked .tabs, body.locked .credits, body.locked .topbar { visibility: hidden; }
 

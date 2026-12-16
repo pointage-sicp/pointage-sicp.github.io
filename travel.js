@@ -1,7 +1,7 @@
 // Indemnités de déplacement : barème SAS SICP, calculé sur l'aller-retour depuis le domicile.
 // Le calcul se fait dans la page (sur le téléphone) : adresse de départ via OpenStreetMap, ville d'arrivée sur sa mairie
-// (geo.api.gouv.fr) et OSRM (itinéraire). Les distances sont gardées dans state.routes, une seule fois par ville.
-
+// (geo.api.gouv.fr) et itinéraire le plus court (Valhalla, OSRM en secours), comme la paie SICP.
+// Les distances sont gardées sur le téléphone (pointage:routes), une seule fois par ville.
 
 // Tranches appliquées au kilométrage aller-retour (en km entiers).
 export const BAREME = [

@@ -1,6 +1,6 @@
 // Export de la feuille en vrai fichier PDF (A4 paysage), directement depuis le téléphone.
 // La feuille SVG est dessinée à 300 dpi puis posée dans un PDF avec jsPDF.
-// jsPDF est livré avec l'app (hors ligne) ; le CDN ne sert que de secours (page claude.ai).
+// jsPDF est livré avec l'app (hors ligne) ; le CDN ne sert que de secours.
 
 const JSPDF_SOURCES = [
   './vendor/jspdf.umd.min.js',
@@ -80,13 +80,8 @@ export async function sheetToPdfBlob(svgMarkup) {
   return pdf.output('blob');
 }
 
-// Dans une page Claude (artifact), le téléchargement passe par la capacité « downloads ».
+// Téléchargement du fichier (ordinateur, ou téléphone sans fenêtre de partage).
 export async function saveFile(blob, filename) {
-  const downloads = await globalThis.claude?.use?.('downloads');
-  if (downloads) {
-    await downloads.save({ filename, data: blob });
-    return 'saved';
-  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = filename;

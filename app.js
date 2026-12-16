@@ -10,7 +10,7 @@ import {
   ROUTES_VERSION, communePoint, mairieAt, nearestCommune,
 } from './travel.js';
 import {
-  loadSaved, persist, askPersistentStorage, makeBackup, readBackup, mergeImport, listSnapshots, clearSnapshots,
+  STORAGE_KEY, readLocal, loadSaved, persist, askPersistentStorage, makeBackup, readBackup, mergeImport, listSnapshots, clearSnapshots,
 } from './store.js';
 import * as cloud from './cloud.js';
 import { pendingRows, markSynced, applyRows, nextCursor, stateFromRows } from './sync.js';
@@ -18,7 +18,7 @@ import { pendingRows, markSynced, applyRows, nextCursor, stateFromRows } from '.
 const DEFAULTS = {
   places: {},
   leaves: {}, // jours posés : absence ou congé payé
-  name: globalThis.POINTAGE_DEFAULT_NAME ?? '',
+  name: '',
   lastAutoAsk: '',
   lastExport: 0,
   homeAddress: '',
@@ -79,6 +79,7 @@ function rememberCommune(name, lat, lon) {
   if (old && Math.abs(old.lat - lat) < 1e-4 && Math.abs(old.lon - lon) < 1e-4) return;
   saveCommune(key, { lat, lon }, true);
   if (old || routes[key] != null) delete routes[key]; // autre ville du même nom : distance à recalculer
+  delete routes._miss?.[key]; // ville choisie dans la liste : on la cherche de nouveau
   writeRoutes();
 }
 
@@ -130,12 +131,16 @@ function syncRoutesHome() {
   }
 }
 
+// Lieu introuvable (« Dépôt », faute de frappe…) : pas de nouvel essai avant une semaine.
+const MISS_RETRY_MS = 7 * 24 * 3600 * 1000;
+const isMissed = (city) => Date.now() - (routes._miss?.[cityKey(city)] ?? 0) < MISS_RETRY_MS;
+
 // Calcule en arrière-plan la distance des villes notées pas encore connues. Une requête par seconde.
 async function ensureRoutes() {
   if (routing || IN_FRAME || !state.homeAddress) return;
   syncRoutesHome();
   const todo = [...new Set(Object.values(state.places))]
-    .filter((c) => c.toUpperCase() !== 'FERIE' && !isCoordinates(c) && routes[cityKey(c)] == null);
+    .filter((c) => c.toUpperCase() !== 'FERIE' && !isCoordinates(c) && routes[cityKey(c)] == null && !isMissed(c));
   if (!todo.length) return;
   routing = true;
   try {
@@ -155,6 +160,8 @@ async function ensureRoutes() {
         if (to) {
           const km = await routeKm(routes.home, to, signal);
           if (km != null) routes[cityKey(city)] = km;
+        } else {
+          routes._miss = { ...routes._miss, [cityKey(city)]: Date.now() };
         }
       } catch {
         // Une ville en échec ne bloque pas les suivantes ; 3 échecs : réseau indisponible, on réessaiera plus tard.
@@ -193,18 +200,20 @@ function renderTravel() {
     box.innerHTML = '<p class="muted">Aucun déplacement noté ce mois-ci.</p>';
     return;
   }
+  const missed = t.rows.filter((r) => r.amount == null && isMissed(r.city)).length;
+  const waiting = pending - missed;
   const rowsHtml = t.rows.map((r) => `<tr>
       <td>${esc(shortDate(r.date))}</td>
       <td>${esc(r.city)}</td>
       <td class="num">${r.km == null ? '…' : r.km + ' km'}</td>
-      <td class="num">${r.amount == null ? 'à calculer' : r.amount.toFixed(2).replace('.', ',') + ' €'}</td>
+      <td class="num">${r.amount != null ? r.amount.toFixed(2).replace('.', ',') + ' €' : isMissed(r.city) ? 'introuvable' : 'à calculer'}</td>
     </tr>`).join('');
   box.innerHTML = `
     <table class="travel-table">
       <thead><tr><th>Jour</th><th>Lieu</th><th>Aller-retour</th><th>Indemnité</th></tr></thead>
       <tbody>${rowsHtml}</tbody>
     </table>
-    <p class="muted small">Départ : ${esc(state.homeAddress)}. Distances par la route, aller-retour, barème SAS SICP.${pending ? ` ${pending} lieu(x) en attente de distance (connexion nécessaire).` : ''}</p>`;
+    <p class="muted small">Départ : ${esc(state.homeAddress)}. Distances par la route, aller-retour, barème SAS SICP.${waiting ? ` ${waiting} lieu(x) en attente de distance (connexion nécessaire).` : ''}${missed ? ` ${missed} lieu(x) introuvable(s) : touche le jour dans Ma feuille et choisis la ville dans la liste proposée.` : ''}</p>`;
 }
 
 
@@ -378,7 +387,7 @@ function renderToday() {
   $('#progress-text').textContent = `${prog.done} sur ${prog.due} jours notés`;
   $('#progress-bar').style.width = `${prog.due ? Math.round((prog.done / prog.due) * 100) : 0}%`;
   $('#progress-bar').parentElement.classList.toggle('full', prog.due > 0 && prog.done === prog.due);
-  $('#head-progress').textContent = `${prog.filled} / ${prog.total}`;
+  $('#head-progress').textContent = `${prog.done} / ${prog.due}`;
 
   // Le jour même est déjà rappelé par la carte du haut : le lien ne compte que les autres jours.
   // En début de mois, les jours oubliés du mois précédent passent en premier (sa feuille est à rendre).
@@ -655,8 +664,10 @@ function renderSheet() {
   const { year, month } = view;
   resetPdf();
   $('#sheet-month').textContent = monthLabel(year, month);
-  const { total, filled } = monthProgress(filledDays(), year, month, new Date());
-  $('#sheet-progress').textContent = `${plural(filled, 'jour travaillé noté', 'jours travaillés notés')} sur ${total}`;
+  // Même compte que l'en-tête : les jours travaillés passés (mois à venir : tous ceux du mois).
+  const p = monthProgress(filledDays(), year, month, new Date());
+  const [done, due] = p.due ? [p.done, p.due] : [p.filled, p.total];
+  $('#sheet-progress').textContent = `${done} sur ${due} jours notés`;
   $('#sheet-holder').innerHTML = renderSheetSVG({
     year, month, name: state.name, places: state.places, details: state.details, leaves: state.leaves, selected: [...(posing ?? [])], interactive: true,
   });
@@ -810,14 +821,9 @@ async function downloadPdf() {
       resetPdf();
       if (result === 'saved') toast('PDF du mois enregistré');
     }
-  } catch (err) {
+  } catch {
     resetPdf();
-    if (err?.code === 'declined') return;
-    if (err?.code === 'host_unavailable') {
-      toast('Ouvre la page dans un navigateur pour enregistrer le PDF');
-      return;
-    }
-    printMonth();
+    printMonth(); // secours : aperçu d'impression
   } finally {
     btn.disabled = false;
     btn.classList.remove('busy');
@@ -1026,8 +1032,8 @@ async function exportBackup() {
       renderToday();
       toast('Copie exportée');
     }
-  } catch (err) {
-    if (err?.code !== 'declined') toast('Export impossible ici');
+  } catch {
+    toast('Export impossible ici');
   }
 }
 
@@ -1146,8 +1152,7 @@ function handleDeepLink() {
   return true;
 }
 
-// À l'ouverture de l'app après 11 h, un jour travaillé sans lieu : la question s'affiche.
-// Si on la ferme sans répondre, elle revient à la prochaine ouverture de l'app.
+// À l'ouverture de l'app après l'heure du rappel, un jour travaillé sans lieu : la question s'affiche.
 // Une fois par ouverture : si on la ferme sans répondre, elle ne revient qu'à la prochaine ouverture de l'app
 // (après au moins 5 minutes en arrière-plan), jamais toute seule pendant qu'on s'en sert.
 function autoAsk() {
@@ -1428,7 +1433,8 @@ function bindAccount() {
           await cloud.signIn(email, code);
         } catch (err) {
           // Pas encore de compte : première connexion avec le code donné par l'admin.
-          if (!err.invalid) throw err;
+          // Un compte déjà connecté sur ce téléphone a seulement fait une faute de mot de passe.
+          if (!err.invalid || cloud.isKnownEmail(email)) throw err;
           await cloud.claimAccess(email, code);
           await cloud.signIn(email, code);
         }
@@ -1816,14 +1822,6 @@ function bindEvents() {
   bindAccount();
 }
 
-function readLocalState() {
-  try {
-    return JSON.parse(localStorage.getItem('pointage:v2') ?? 'null');
-  } catch {
-    return null;
-  }
-}
-
 // Les crédits se posent juste au-dessus de la barre d'onglets, quelle que soit sa hauteur réelle.
 function placeCredits() {
   const tabs = $('.tabs');
@@ -1932,10 +1930,10 @@ async function init() {
     // 4 s au plus : si IndexedDB est figé, on démarre sur la copie locale et on fusionnera à la première sauvegarde.
     loaded = await Promise.race([
       loadSaved(),
-      new Promise((resolve) => setTimeout(() => resolve({ state: readLocalState(), restoredFrom: null, recover: null, dbOk: false }), 4000)),
+      new Promise((resolve) => setTimeout(() => resolve({ state: readLocal(STORAGE_KEY), restoredFrom: null, recover: null, dbOk: false }), 4000)),
     ]);
   } catch {
-    loaded = { state: readLocalState(), restoredFrom: null, recover: null, dbOk: false };
+    loaded = { state: readLocal(STORAGE_KEY), restoredFrom: null, recover: null, dbOk: false };
   }
   try {
     state = { ...DEFAULTS, ...(loaded.state ?? {}), places: { ...(loaded.state?.places ?? {}) } };

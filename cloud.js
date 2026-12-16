@@ -34,6 +34,28 @@ function setSession(s) {
   } catch {
     // stockage plein : la session ne survivra pas à la fermeture
   }
+  if (s?.user?.email) rememberEmail(s.user.email);
+}
+
+// Comptes déjà connectés sur ce téléphone : un mauvais mot de passe n'y est pas pris pour une première connexion
+// (sinon chaque faute compterait parmi les essais de code, limités à 30 par heure pour tout le monde).
+const KNOWN_KEY = 'pointage:comptes';
+const knownEmails = () => {
+  try {
+    const list = JSON.parse(localStorage.getItem(KNOWN_KEY) ?? '[]');
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
+const norm = (email) => String(email).trim().toLowerCase();
+export const isKnownEmail = (email) => knownEmails().includes(norm(email));
+
+function rememberEmail(email) {
+  const e = norm(email);
+  const list = knownEmails();
+  if (list.includes(e)) return;
+  try { localStorage.setItem(KNOWN_KEY, JSON.stringify([...list, e])); } catch { /* stockage plein */ }
 }
 
 export function updateSession(fields) {
