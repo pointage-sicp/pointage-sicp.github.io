@@ -3,6 +3,8 @@
 // (geo.api.gouv.fr) et itinéraire le plus court (Valhalla, OSRM en secours), comme la paie SICP.
 // Les distances sont gardées sur le téléphone (pointage:routes), une seule fois par ville.
 
+import { isOther } from './logic.js';
+
 // Tranches appliquées au kilométrage aller-retour (en km entiers).
 export const BAREME = [
   { max: 10, amount: 11.2, label: '0 à 10 km' },
@@ -55,7 +57,7 @@ export function monthTravel(places, year, month, routes) {
   let total = 0;
   for (const date of Object.keys(places).filter((d) => d.startsWith(prefix)).sort()) {
     const city = places[date];
-    if (city.toUpperCase() === 'FERIE') continue;
+    if (city.toUpperCase() === 'FERIE' || isOther(city)) continue;
     const key = cityKey(city);
     const oneWay = isCoordinates(city) ? null : routes?.[key] ?? null;
     if (oneWay == null) {
@@ -68,6 +70,30 @@ export function monthTravel(places, year, month, routes) {
     rows.push({ date, city, km, amount, band: bandFor(km).label });
   }
   return { rows, total: Math.round(total * 100) / 100 };
+}
+
+// Libellé de la tranche tel que sur la fiche de paie SICP (« DEPLT 80 - 100 KMS »).
+function payslipLabel(i) {
+  const b = BAREME[i];
+  if (b.max === Infinity) return 'DEPLT + DE 400 KMS';
+  const min = i === 0 ? 0 : i === 1 ? 11 : BAREME[i - 1].max;
+  return `DEPLT ${min} - ${b.max} KMS`;
+}
+
+// Récapitulatif du mois façon fiche de paie : une ligne par tranche (nombre × taux = montant).
+export function payslipLines(rows) {
+  const byBand = new Map();
+  for (const r of rows) {
+    if (r.amount == null) continue;
+    const i = BAREME.indexOf(bandFor(r.km));
+    byBand.set(i, (byBand.get(i) ?? 0) + 1);
+  }
+  return [...byBand.entries()].sort(([a], [b]) => a - b).map(([i, count]) => ({
+    label: payslipLabel(i),
+    count,
+    rate: BAREME[i].amount,
+    amount: Math.round(count * BAREME[i].amount * 100) / 100,
+  }));
 }
 
 // Trouve les coordonnées d'une adresse (OpenStreetMap, France).

@@ -35,14 +35,44 @@ export function cleanPlace(value) {
   return String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, 60);
 }
 
-// Lieux les plus fréquents, les plus récents d'abord à égalité.
+// Motif libre posé sur un jour (« Atelier », « Arrêt maladie »…) : gardé comme lieu, avec ce préfixe.
+// Affiché sur la feuille, jamais compté en déplacement.
+export const OTHER_PREFIX = '* ';
+export const isOther = (place) => String(place ?? '').startsWith(OTHER_PREFIX);
+export const otherText = (place) => (isOther(place) ? String(place).slice(OTHER_PREFIX.length) : String(place ?? ''));
+export const makeOther = (text) => OTHER_PREFIX + cleanPlace(text).slice(0, 40);
+export const displayPlace = (place) => otherText(place);
+
+// Lieux récents : chaque lieu une fois, du dernier noté au plus ancien.
 export function recentPlaces(places, limit = 6) {
-  const counts = new Map();
+  const seen = new Set();
   for (const [, place] of Object.entries(places).sort(([a], [b]) => b.localeCompare(a))) {
     const key = cleanPlace(place);
-    if (key && key.toUpperCase() !== 'FERIE') counts.set(key, (counts.get(key) ?? 0) + 1);
+    if (key && key.toUpperCase() !== 'FERIE' && !isOther(key)) seen.add(key);
+    if (seen.size >= limit) break;
   }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([p]) => p);
+  return [...seen];
+}
+
+// Motifs « Autre » déjà posés, du plus récent au plus ancien (sans le préfixe).
+export function recentOthers(places, limit = 6) {
+  const seen = new Set();
+  for (const [, place] of Object.entries(places).sort(([a], [b]) => b.localeCompare(a))) {
+    if (isOther(place)) seen.add(otherText(place));
+    if (seen.size >= limit) break;
+  }
+  return [...seen];
+}
+
+// « Comme hier » : lieu, chantier et heures de la veille exacte (null si la veille est vide ou fériée).
+export function yesterdayEntry(state, date) {
+  const d = parseLocalISO(date);
+  d.setDate(d.getDate() - 1);
+  const key = localISO(d);
+  const place = state.places?.[key];
+  if (!place || place.toUpperCase() === 'FERIE') return null;
+  const extra = state.details?.[key] ?? {};
+  return { place, chantier: extra.chantier ?? '', heures: extra.heures ?? '' };
 }
 
 function workdaysOf(year, month) {

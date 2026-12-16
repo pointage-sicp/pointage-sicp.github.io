@@ -20,6 +20,8 @@
   --gutter: max(20px, env(safe-area-inset-left, 0px));
   --gutter-r: max(20px, env(safe-area-inset-right, 0px));
   --ease: cubic-bezier(.2, .8, .2, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   color-scheme: light;
 }
 
@@ -40,6 +42,37 @@
   --danger: #d98a7a;
   color-scheme: dark;
 }
+
+/* Anthracite : le gris ardoise de l'appli, en fond, avec un léger dégradé (lumière qui tombe du haut). */
+:root[data-theme="anthracite"] {
+  --bg: #2f2a27;
+  --surface: #3a3531;
+  --raised: #3f3935;
+  --ink: #f3eee7;
+  --ink-2: #d2c9be;
+  --muted: #a99f94;
+  --line: #4a433e;
+  --line-strong: #61594f;
+  --accent: #efe9e1;
+  --on-accent: #2a2623;
+  --fill: #a59b8f;
+  --ok: #b6c2a9;
+  --danger: #e59a88;
+  color-scheme: dark;
+}
+:root[data-theme="anthracite"] body { background: transparent; }
+:root[data-theme="anthracite"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(130% 60% at 50% -8%, rgba(255, 245, 232, 0.10), transparent 62%),
+    linear-gradient(172deg, #3b3632 0%, #2c2825 48%, #211e1c 100%);
+}
+:root[data-theme="anthracite"] .credits,
+:root[data-theme="anthracite"] .topbar { background: transparent; } /* en-tête « Pointage 12 / 12 » fondu dans le dégradé */
 
 /* --- Base mobile (iPhone) ------------------------------------------------------- */
 
@@ -115,11 +148,21 @@ main {
 main:has(#view-sheet:not([hidden])) { max-width: 1160px; }
 
 .view { display: flex; flex-direction: column; gap: 22px; }
+/* Changement d'onglet : la vue arrive en fondu, à peine montée (onglets touchés souvent : court et discret). */
+.view:not([hidden]) { animation: view-in 0.2s var(--ease-out); }
+@keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
 
 .date-line { margin: 0; color: var(--muted); font-size: 1rem; }
+/* Date du jour : centrée, juste un peu plus grande et plus lisible. */
+#today-date {
+  align-self: center;
+  color: var(--ink-2);
+  font-size: 1.15rem;
+  font-weight: 500;
+}
 
 h1, h2 { margin: 0; font-weight: 300; letter-spacing: -0.015em; text-wrap: balance; }
-h1 { font-size: clamp(2.3rem, 10vw, 2.9rem); line-height: 1.05; margin-top: -14px; }
+h1 { font-size: clamp(2.3rem, 10vw, 2.9rem); line-height: 1.05; margin-top: -10px; }
 h2 { font-size: 1.75rem; line-height: 1.15; }
 
 .section-title { margin: 0; font-weight: 500; font-size: 1rem; }
@@ -182,6 +225,8 @@ h2 { font-size: 1.75rem; line-height: 1.15; }
 /* --- Boutons ---------------------------------------------------------------- */
 
 .actions-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.actions-trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.actions-trio .btn { padding-inline: 8px; font-size: 0.95rem; }
 #sheet-actions { grid-template-columns: auto minmax(0, 1fr); }
 .pose-bar { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: var(--radius); background: rgba(248, 211, 205, 0.35); border: 1px solid #e3aaa1; }
 .pose-count { margin: 0; font-weight: 500; color: var(--danger); }
@@ -210,6 +255,17 @@ a.btn { text-decoration: none; text-align: center; }
 .btn-outline { background: transparent; border-color: var(--line-strong); color: var(--ink); }
 .btn-outline:active { background: var(--surface); }
 .btn-danger { color: var(--danger); justify-self: start; }
+/* « Comme hier » : un geste, le lieu de la veille en clair. */
+.btn-yesterday {
+  justify-content: flex-start;
+  background: var(--surface);
+  border-color: var(--line-strong);
+  color: var(--ink-2);
+  text-align: left;
+}
+.btn-yesterday strong { color: var(--ink); font-weight: 600; }
+.btn-yesterday:active { background: var(--line); }
+.yesterday-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .btn-danger.armed { border-color: var(--danger); }
 .btn.busy svg { animation: spin 1.1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -249,9 +305,27 @@ a.btn { text-decoration: none; text-align: center; }
 .month-line { display: flex; justify-content: space-between; gap: 12px; margin: 0; }
 #progress-label { color: var(--ink-2); }
 #progress-text { font-variant-numeric: tabular-nums; font-weight: 500; }
-.bar { height: 3px; border-radius: 3px; background: var(--line); overflow: hidden; }
-.bar span { display: block; height: 100%; width: 0; background: var(--fill); transition: width 0.7s var(--ease); }
-.bar.full span { background: var(--ok); }
+/* Barre du mois : épaisse, creusée comme un joint, remplie d'un dégradé d'ardoise ; verte quand tout est noté. */
+.bar {
+  height: 12px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--line);
+  box-shadow: inset 0 1px 2px rgba(28, 26, 24, 0.14);
+  overflow: hidden;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--fill), var(--accent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.6s var(--ease-out);
+}
+.bar.full span { background: linear-gradient(90deg, color-mix(in srgb, var(--ok) 70%, var(--fill)), var(--ok)); }
 .missing-link { align-self: flex-start; }
 
 /* --- Lignes d'aide --------------------------------------------------------------- */
@@ -299,6 +373,10 @@ a.btn { text-decoration: none; text-align: center; }
   box-shadow: 0 1px 2px rgba(42, 38, 35, 0.06), 0 14px 34px rgba(42, 38, 35, 0.10);
 }
 .sheet-holder svg { display: block; width: 100%; height: auto; }
+/* Téléphone : la feuille prend presque toute la largeur (marges réduites) pour se lire plus facilement. */
+@media (max-width: 600px) {
+  .sheet-scroll { margin-inline: calc(8px - var(--gutter)) calc(8px - var(--gutter-r)); border-radius: 8px; }
+}
 
 .sheet-holder .hit { cursor: pointer; }
 
@@ -308,7 +386,7 @@ a.btn { text-decoration: none; text-align: center; }
 /* --- Réglages ------------------------------------------------------------------- */
 
 .field { display: flex; flex-direction: column; gap: 8px; font-weight: 500; }
-.field input, #ask-input {
+.field input, #ask-input, #other-input {
   font-weight: 500;
   padding: 14px 16px;
   border-radius: 12px;
@@ -317,7 +395,7 @@ a.btn { text-decoration: none; text-align: center; }
   color: var(--ink);
   min-width: 0;
 }
-.field input:focus, #ask-input:focus { outline: none; border-color: var(--ink); }
+.field input:focus, #ask-input:focus, #other-input:focus { outline: none; border-color: var(--ink); }
 
 .group { display: flex; flex-direction: column; gap: 10px; padding-top: 18px; border-top: 1px solid var(--line); }
 /* Administration : cachée derrière une petite flèche, tout en bas des réglages. */
@@ -369,6 +447,9 @@ a.btn { text-decoration: none; text-align: center; }
   cursor: pointer;
 }
 .tabs svg { width: 24px; height: 24px; fill: none; }
+.tabs button { transition: color 0.2s var(--ease-out); }
+.tabs button svg { transition: transform 0.12s var(--ease-out); }
+.tabs button:active svg { transform: scale(0.9); }
 .tabs button[aria-current] { color: var(--ink); }
 .tabs button[aria-current]::after {
   content: "";
@@ -394,20 +475,27 @@ dialog {
   box-shadow: 0 -12px 40px rgba(28, 26, 24, 0.22);
   overscroll-behavior: contain;
 }
-dialog[open] { animation: sheet-up 0.32s var(--ease); }
-@keyframes sheet-up { from { transform: translateY(30%); opacity: 0.4; } to { transform: none; opacity: 1; } }
+/* Fenêtres : montent du bas comme une feuille iOS, le fond s'assombrit en fondu. */
+dialog[open] { animation: sheet-up 0.36s var(--ease-drawer); }
+@keyframes sheet-up { from { transform: translateY(100%); } }
 dialog::backdrop { background: rgba(28, 26, 24, 0.42); }
+dialog[open]::backdrop { animation: fade-in 0.3s var(--ease-out); }
+@keyframes fade-in { from { opacity: 0; } }
+@media (min-width: 640px) {
+  dialog[open] { animation: pop-in 0.22s var(--ease-out); }
+  @keyframes pop-in { from { opacity: 0; transform: scale(0.96); } }
+}
 @media (min-width: 640px) {
   dialog { margin: auto; border-radius: 24px; }
 }
 
-#ask-form, #welcome-form { display: flex; flex-direction: column; gap: 14px; }
+#ask-form, #welcome-form, #other-form { display: flex; flex-direction: column; gap: 14px; }
 #welcome-form h2 { font-size: 2rem; }
 #welcome-form .muted { margin: 0; }
 .caps { text-transform: uppercase; }
 .grabber { width: 40px; height: 4px; border-radius: 4px; background: var(--line-strong); margin: 0 auto 4px; }
 #ask-form .date-line { margin-bottom: -10px; }
-#ask-form h2 { font-size: 2rem; }
+#ask-form h2, #other-form h2 { font-size: 2rem; }
 .or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 0.92rem; }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 #ask-input { font-size: 1.25rem; }
@@ -415,6 +503,8 @@ dialog::backdrop { background: rgba(28, 26, 24, 0.42); }
 .suggest-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 11px 16px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .suggest-item:first-child { border-top: 0; }
 .suggest-item:active { background: var(--line); }
+.suggest:not([hidden]) { animation: settle 0.16s var(--ease-out); }
+.suggest-item.is-recent .suggest-meta { color: var(--ok); font-weight: 500; }
 .suggest-name { font-weight: 600; font-size: 1.05rem; }
 .suggest-meta { color: var(--muted); font-size: 0.85rem; }
 .status { margin: 0; min-height: 1.4em; color: var(--ink-2); font-size: 0.95rem; }
@@ -494,6 +584,41 @@ dialog::backdrop { background: rgba(28, 26, 24, 0.42); }
 .travel-table thead th { font-weight: 500; color: var(--muted); font-size: 0.85rem; }
 .travel-table tfoot th { padding-top: 12px; font-weight: 600; }
 .travel-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Récap façon fiche de paie : une pastille qui s'ouvre, sous les déplacements, au-dessus du total. */
+.payslip { margin-top: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.payslip > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 16px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.payslip > summary::-webkit-details-marker { display: none; }
+.payslip > summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.22s var(--ease-out);
+}
+.payslip[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.payslip > summary:active { background: var(--line); }
+.payslip-body { padding: 0 12px 10px; }
+.payslip[open] .payslip-body { animation: settle 0.24s var(--ease-out); }
+.payslip-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.payslip-table th, .payslip-table td { padding: 7px 4px; border-top: 1px solid var(--line); text-align: left; }
+.payslip-table thead th { border-top: 0; font-weight: 500; color: var(--muted); font-size: 0.8rem; }
+.payslip-table td:first-child { font-weight: 500; letter-spacing: 0.01em; }
+.payslip-table .num { text-align: right; white-space: nowrap; }
 
 .travel-total {
   display: flex;

@@ -4,9 +4,11 @@ import { sheetToPdfBlob, saveFile } from './export-pdf.js';
 import {
   REMINDER, localISO, parseLocalISO, dayKind, holidayName, recentPlaces, monthProgress, missingDays,
   emptyWorkdays, isReminderWindow, cleanPlace, cleanTime, hourLabel, googleReminderUrl,
+  isOther, makeOther, otherText, displayPlace, yesterdayEntry, recentOthers,
 } from './logic.js';
+import { suggestPlaces, nearestLocal, communes as normandie, loadCommunes } from './communes.js';
 import {
-  cityKey, isCoordinates, monthTravel, totalTravel, geocode, routeKm,
+  cityKey, isCoordinates, monthTravel, payslipLines, totalTravel, geocode, routeKm,
   ROUTES_VERSION, communePoint, mairieAt, nearestCommune,
 } from './travel.js';
 import {
@@ -140,7 +142,7 @@ async function ensureRoutes() {
   if (routing || IN_FRAME || !state.homeAddress) return;
   syncRoutesHome();
   const todo = [...new Set(Object.values(state.places))]
-    .filter((c) => c.toUpperCase() !== 'FERIE' && !isCoordinates(c) && routes[cityKey(c)] == null && !isMissed(c));
+    .filter((c) => c.toUpperCase() !== 'FERIE' && !isOther(c) && !isCoordinates(c) && routes[cityKey(c)] == null && !isMissed(c));
   if (!todo.length) return;
   routing = true;
   try {
@@ -175,6 +177,22 @@ async function ensureRoutes() {
     writeRoutes();
     routing = false;
   }
+}
+
+// Récap repliable, mêmes lignes que la fiche de paie. Reste ouvert d'un affichage à l'autre.
+let payslipOpen = false;
+const money = (n) => n.toFixed(2).replace('.', ',');
+function payslipHtml(rows) {
+  const lines = payslipLines(rows);
+  if (!lines.length) return '';
+  const body = lines.map((l) => `<tr><td>${l.label}</td><td class="num">${money(l.count)}</td><td class="num">${money(l.rate)}</td><td class="num">${money(l.amount)}</td></tr>`).join('');
+  return `<details class="payslip" id="payslip"${payslipOpen ? ' open' : ''}>
+      <summary>Comme sur la fiche de paie</summary>
+      <div class="payslip-body"><table class="payslip-table">
+        <thead><tr><th>Ligne</th><th class="num">Nombre</th><th class="num">Taux</th><th class="num">Montant</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>
+    </details>`;
 }
 
 function renderTravel() {
@@ -213,7 +231,8 @@ function renderTravel() {
       <thead><tr><th>Jour</th><th>Lieu</th><th>Aller-retour</th><th>Indemnité</th></tr></thead>
       <tbody>${rowsHtml}</tbody>
     </table>
-    <p class="muted small">Départ : ${esc(state.homeAddress)}. Distances par la route, aller-retour, barème SAS SICP.${waiting ? ` ${waiting} lieu(x) en attente de distance (connexion nécessaire).` : ''}${missed ? ` ${missed} lieu(x) introuvable(s) : touche le jour dans Ma feuille et choisis la ville dans la liste proposée.` : ''}</p>`;
+    <p class="muted small">Départ : ${esc(state.homeAddress)}. Distances par la route, aller-retour, barème SAS SICP.${waiting ? ` ${waiting} lieu(x) en attente de distance (connexion nécessaire).` : ''}${missed ? ` ${missed} lieu(x) introuvable(s) : touche le jour dans Ma feuille et choisis la ville dans la liste proposée.` : ''}</p>
+    ${payslipHtml(t.rows)}`;
 }
 
 
@@ -322,27 +341,29 @@ function viewFromHash() {
 
 // Jours remplis : lieu noté ou jour posé (absence, congé payé).
 const filledDays = () => ({ ...state.places, ...state.leaves });
-const LEAVE_NAMES = { absence: 'Absence', cp: 'Congé payé' };
+const LEAVE_NAMES = { absence: 'Sans solde', cp: 'Congé payé' };
 
 const recoverDays = () => (recover?.days ?? []).filter((d) => !state.places[d] && !state.leaves?.[d] && !(state.recoverIgnored ?? []).includes(d));
 
 // Mode clair ou sombre, propre à ce téléphone. Le script du <head> l'applique avant le premier affichage.
 const THEME_KEY = 'pointage:theme';
-const THEME_BG = { light: '#ebe7e1', dark: '#1c1a18' };
+// Anthracite : fond gris anthracite en léger dégradé (3e apparence, à côté de Clair et Sombre).
+const THEME_BG = { light: '#ebe7e1', dark: '#1c1a18', anthracite: '#2f2a27' };
+const themeOf = (t) => (THEME_BG[t] ? t : 'light');
 
 function setTheme(theme) {
-  const t = theme === 'dark' ? 'dark' : 'light';
+  const t = themeOf(theme);
   try { localStorage.setItem(THEME_KEY, t); } catch { /* stockage indisponible : le choix vaut pour cette visite */ }
   const root = document.documentElement;
   root.dataset.theme = t;
-  root.style.colorScheme = t;
+  root.style.colorScheme = t === 'light' ? 'light' : 'dark';
   root.style.background = THEME_BG[t];
   $$('meta[name="theme-color"]').forEach((m) => { m.removeAttribute('media'); m.content = THEME_BG[t]; });
   renderTheme();
 }
 
 function renderTheme() {
-  const t = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  const t = themeOf(document.documentElement.dataset.theme);
   $$('[data-theme-pick]').forEach((b) => {
     const on = b.dataset.themePick === t;
     b.setAttribute('aria-pressed', String(on));
@@ -355,7 +376,7 @@ function renderToday() {
   const now = new Date();
   const key = localISO(now);
   const kind = dayKind(now);
-  const place = state.places[key] ?? LEAVE_NAMES[state.leaves?.[key]];
+  const place = (state.places[key] && displayPlace(state.places[key])) ?? LEAVE_NAMES[state.leaves?.[key]];
   const card = $('#answer-card');
 
   $('#safari-banner').hidden = !IN_SAFARI_TAB;
@@ -385,7 +406,7 @@ function renderToday() {
   const prog = monthProgress(filledDays(), now.getFullYear(), now.getMonth(), now);
   $('#progress-label').textContent = cap(MONTH_NAMES[now.getMonth()].toLowerCase());
   $('#progress-text').textContent = `${prog.done} sur ${prog.due} jours notés`;
-  $('#progress-bar').style.width = `${prog.due ? Math.round((prog.done / prog.due) * 100) : 0}%`;
+  $('#progress-bar').style.transform = `scaleX(${prog.due ? Math.min(1, prog.done / prog.due) : 0})`;
   $('#progress-bar').parentElement.classList.toggle('full', prog.due > 0 && prog.done === prog.due);
   $('#head-progress').textContent = `${prog.done} / ${prog.due}`;
 
@@ -419,6 +440,14 @@ function renderToday() {
 let locateToken = 0;
 let askDays = null; // plusieurs jours choisis dans Ma feuille, ou null pour un seul jour
 let askPrefill = { place: '', chantier: '', heures: '' }; // valeurs affichées à l'ouverture
+let askYesterday = null; // { place, chantier, heures } de la veille, pour « Comme hier »
+let askRaw = ''; // valeur enregistrée derrière le texte affiché (un motif « Autre » s'affiche sans son préfixe)
+
+// Lieu à enregistrer : le texte tapé, ou la valeur d'origine si le texte affiché n'a pas changé.
+function typedPlace() {
+  const typed = cleanPlace($('#ask-input').value);
+  return isOther(askRaw) && typed === otherText(askRaw) ? askRaw : typed;
+}
 
 // Valeur commune à tous les jours, sinon vide.
 const common = (days, get) => {
@@ -444,8 +473,14 @@ function openAsk(date, mode, days = null) {
     chantier: common(all, (d) => state.details?.[d]?.chantier),
     heures: common(all, (d) => state.details?.[d]?.heures),
   };
-  $('#ask-input').value = askPrefill.place;
+  askRaw = askPrefill.place;
+  $('#ask-input').value = displayPlace(askPrefill.place);
   $('#ask-input').dataset.touched = '';
+  // « Comme hier » : la veille exacte du (premier) jour, si elle a un lieu différent.
+  askYesterday = yesterdayEntry(state, askDays?.[0] ?? date);
+  const showYesterday = Boolean(askYesterday) && askYesterday.place !== askPrefill.place;
+  $('#ask-yesterday').hidden = !showYesterday;
+  if (showYesterday) $('#ask-yesterday-place').textContent = displayPlace(askYesterday.place);
   $('#ask-chantier').value = askPrefill.chantier;
   $('#ask-heures').value = askPrefill.heures;
   setExtraOpen(Boolean(askPrefill.chantier || askPrefill.heures));
@@ -504,7 +539,7 @@ async function setPlace(date, value) {
       void card.offsetWidth;
       card.classList.add('just-saved');
     }
-    toast(`${had ? 'Modifié' : 'Noté'} : ${v}. Enregistré.`);
+    toast(`${had ? 'Modifié' : 'Noté'} : ${displayPlace(v)}. Enregistré.`);
   } else if (had) {
     toast('Lieu effacé');
   }
@@ -533,7 +568,7 @@ async function setPlaces(days, value, details) {
   ensureRoutes();
   const n = plural(days.length, 'jour', 'jours');
   if (!result.ok) toast(saveFailText('Lieu noté'));
-  else if (placeChanged) toast(v ? `${v} noté sur ${n}. Enregistré.` : `Lieu effacé sur ${n}.`);
+  else if (placeChanged) toast(v ? `${displayPlace(v)} noté sur ${n}. Enregistré.` : `Lieu effacé sur ${n}.`);
   else toast(`Modifié sur ${n}. Enregistré.`);
 }
 
@@ -557,11 +592,16 @@ function postcodes(list = []) {
   return sorted.length === 1 ? sorted[0] : `${sorted[0]} à ${sorted[sorted.length - 1]}`;
 }
 
+// Dès la 1re lettre : lieux récents puis communes de Normandie, filtrés sur le téléphone (instantané, hors ligne).
+// S'il en manque, la base en ligne complète (reste de la France) un quart de seconde plus tard.
 function querySuggest() {
   const q = cleanPlace($('#ask-input').value);
   clearTimeout(suggestTimer);
   suggestCtrl?.abort();
-  if (q.length < 2 || isCoordinates(q) || /^\d{1,4}$/.test(q)) return hideSuggest();
+  if (!q || isCoordinates(q)) return hideSuggest();
+  const local = suggestPlaces(normandie(), q, { recent: recentPlaces(state.places, 30), home: routes.home ?? null });
+  renderSuggest(local);
+  if (local.length >= 6 || q.length < 2 || /^\d{1,4}$/.test(q)) return;
   suggestTimer = setTimeout(async () => {
     const ctrl = new AbortController();
     suggestCtrl = ctrl;
@@ -570,25 +610,27 @@ function querySuggest() {
       const by = /^\d{5}$/.test(q) ? `codePostal=${q}` : `nom=${encodeURIComponent(q)}`;
       const r = await fetch(`https://geo.api.gouv.fr/communes?${by}&fields=nom,codesPostaux,departement,centre,mairie&boost=population&limit=6`, { signal: ctrl.signal });
       const list = r.ok ? await r.json() : [];
-      if (ctrl !== suggestCtrl) return;
-      renderSuggest(Array.isArray(list) ? list : []);
+      if (ctrl !== suggestCtrl || !Array.isArray(list)) return;
+      const seen = new Set(local.map((s) => cityKey(s.nom)));
+      const online = list.filter((c) => !seen.has(cityKey(c.nom))).map((c) => ({
+        nom: c.nom,
+        meta: [postcodes(c.codesPostaux), c.departement?.nom].filter(Boolean).join(' · '),
+        ...(communePoint(c) ?? {}),
+      }));
+      renderSuggest([...local, ...online].slice(0, 6));
     } catch {
-      if (ctrl === suggestCtrl) hideSuggest(); // hors ligne : on garde la saisie libre
+      // hors ligne : on garde les suggestions locales et la saisie libre
     } finally {
       clearTimeout(timer);
     }
-  }, 200);
+  }, 250);
 }
 
 function renderSuggest(list) {
   const box = $('#ask-suggest');
   if (!list.length) return hideSuggest();
-  box.innerHTML = list.map((c) => {
-    const { lat, lon } = communePoint(c) ?? {};
-    const meta = [postcodes(c.codesPostaux), c.departement?.nom].filter(Boolean).join(' · ');
-    return `<button type="button" class="suggest-item" role="option" data-nom="${esc(c.nom)}" data-lat="${lat ?? ''}" data-lon="${lon ?? ''}">
-      <span class="suggest-name">${esc(c.nom)}</span><span class="suggest-meta">${esc(meta)}</span></button>`;
-  }).join('');
+  box.innerHTML = list.map((s) => `<button type="button" class="suggest-item${s.recent ? ' is-recent' : ''}" role="option" data-nom="${esc(s.nom)}" data-lat="${s.lat ?? ''}" data-lon="${s.lon ?? ''}">
+      <span class="suggest-name">${esc(s.nom)}</span><span class="suggest-meta">${esc(s.meta)}</span></button>`).join('');
   box.hidden = false;
   $('#ask-input').setAttribute('aria-expanded', 'true');
 }
@@ -602,21 +644,28 @@ function pickSuggest(item) {
   $('#ask-status').textContent = `Choisi : ${item.dataset.nom}. Touche « Valider ».`;
 }
 
+// Nom de la ville à une position. Jamais de coordonnées : sans nom, null.
+// 1. base officielle des communes (la commune exacte) ; 2. OpenStreetMap ; 3. hors ligne : commune proche dans la liste.
 async function reverseGeocode(lat, lon) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 8000);
-  try {
-    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=fr&lat=${lat}&lon=${lon}`;
-    const r = await fetch(url, { signal: ctrl.signal });
-    if (!r.ok) return null;
-    const j = await r.json();
-    const a = j.address ?? {};
-    return a.city || a.town || a.village || a.municipality || a.suburb || null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  const ask = async (url, pick) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    try {
+      const r = await fetch(url, { signal: ctrl.signal });
+      return r.ok ? pick(await r.json()) : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  return await ask(`https://geo.api.gouv.fr/communes?lat=${lat}&lon=${lon}&fields=nom`, (j) => j?.[0]?.nom || null)
+    ?? await ask(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=fr&lat=${lat}&lon=${lon}`, (j) => {
+      const a = j?.address ?? {};
+      return a.city || a.town || a.village || a.municipality || null;
+    })
+    ?? nearestLocal(normandie(), lat, lon)?.nom
+    ?? null;
 }
 
 async function locate() {
@@ -643,8 +692,13 @@ async function locate() {
     const city = await reverseGeocode(latitude, longitude);
     if (!stillValid()) return;
     hideSuggest();
-    $('#ask-input').value = city ??`${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
-    status.textContent = city ? `Trouvé : ${city}. Vérifie puis valide.` : 'Position trouvée, mais pas le nom de la ville : corrige si besoin.';
+    if (city) {
+      $('#ask-input').value = city;
+      status.textContent = `Trouvé : ${city}. Vérifie puis valide.`;
+    } else {
+      status.textContent = 'Ville introuvable à cette position : écris-la ci-dessous.';
+      $('#ask-input').focus();
+    }
   } catch (err) {
     if (!stillValid()) return;
     status.textContent = err?.code === 1
@@ -696,7 +750,7 @@ function renderPose() {
   if (!on) return;
   const n = posing.size;
   $('#pose-count').textContent = n ? plural(n, 'jour choisi', 'jours choisis') : 'Aucun jour choisi';
-  for (const id of ['#pose-place', '#pose-absence', '#pose-cp', '#pose-remove']) $(id).disabled = n === 0;
+  for (const id of ['#pose-place', '#pose-absence', '#pose-cp', '#pose-other', '#pose-remove']) $(id).disabled = n === 0;
 }
 
 function setPosing(on) {
@@ -732,8 +786,27 @@ async function applyLeave(kind) {
   const result = await save();
   renderSheet();
   renderToday();
-  const what = { absence: 'Absence posée', cp: 'Congé payé posé' }[kind] ?? 'Retiré';
+  const what = { absence: 'Sans solde posé', cp: 'Congé payé posé' }[kind] ?? 'Retiré';
   toast(result.ok ? `${what} : ${plural(days.length, 'jour', 'jours')}. Enregistré.` : saveFailText('Noté'));
+}
+
+// Motif libre sur les jours choisis : écrit sur la feuille comme un lieu, jamais compté en déplacement.
+async function applyOther(text) {
+  const days = [...(posing ?? [])];
+  if (!days.length) return;
+  const value = makeOther(text);
+  state.deleted ??= {};
+  for (const d of days) {
+    state.places[d] = value;
+    delete state.deleted[d];
+    delete state.leaves?.[d];
+    delete state.details?.[d];
+  }
+  posing = null;
+  const result = await save();
+  renderSheet();
+  renderToday();
+  toast(result.ok ? `${otherText(value)} posé : ${plural(days.length, 'jour', 'jours')}. Enregistré.` : saveFailText('Noté'));
 }
 
 function moveMonth(delta, render = renderSheet) {
@@ -1646,6 +1719,9 @@ function bindEvents() {
   $('#btn-gps').addEventListener('click', () => openAsk(today(), 'gps'));
   $('#btn-write').addEventListener('click', () => openAsk(today(), 'write'));
   $('#answer-edit').addEventListener('click', () => openAsk(today(), 'write'));
+  $('#travel').addEventListener('toggle', (e) => {
+    if (e.target.id === 'payslip') payslipOpen = e.target.open;
+  }, true);
   $('#recent-chips').addEventListener('click', (e) => {
     const chip = e.target.closest('[data-place]');
     if (chip) setPlace(today(), chip.dataset.place);
@@ -1704,14 +1780,14 @@ function bindEvents() {
       const chantier = $('#ask-chantier').value.trim();
       const heures = $('#ask-heures').value.trim();
       const detailsTouched = chantier !== askPrefill.chantier || heures !== askPrefill.heures;
-      setPlaces(askDays, $('#ask-input').value, detailsTouched ? { chantier, heures } : null);
+      setPlaces(askDays, typedPlace(), detailsTouched ? { chantier, heures } : null);
       dlg.close();
       return;
     }
     const date = dlg.dataset.date;
     const detailsChanged = setDetails(date, $('#ask-chantier').value, $('#ask-heures').value);
-    const placeChanged = cleanPlace($('#ask-input').value) !== (state.places[date] ?? '');
-    if (placeChanged || !detailsChanged) setPlace(date, $('#ask-input').value);
+    const placeChanged = typedPlace() !== (state.places[date] ?? '');
+    if (placeChanged || !detailsChanged) setPlace(date, typedPlace());
     else save().then(() => { renderSheet(); toast('Enregistré'); });
     dlg.close();
   });
@@ -1721,9 +1797,46 @@ function bindEvents() {
     const r = dlg.getBoundingClientRect();
     const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
     if (inside) return;
-    const typed = cleanPlace($('#ask-input').value);
+    const typed = typedPlace();
     if (typed && typed !== askPrefill.place) return;
     dlg.close();
+  });
+  $('#ask-yesterday').addEventListener('click', () => {
+    if (!askYesterday) return;
+    hideSuggest();
+    askRaw = askYesterday.place;
+    $('#ask-input').value = displayPlace(askYesterday.place);
+    $('#ask-input').dataset.touched = '1';
+    $('#ask-chantier').value = askYesterday.chantier;
+    $('#ask-heures').value = askYesterday.heures;
+    $('#ask-form').requestSubmit();
+  });
+
+  // Autre motif (atelier, dépôt, arrêt maladie…) sur les jours choisis.
+  const other = $('#other');
+  $('#pose-other').addEventListener('click', () => {
+    if (!posing?.size) return;
+    $('#other-date').textContent = plural(posing.size, 'jour choisi', 'jours choisis');
+    $('#other-input').value = '';
+    const suggestions = [...new Set([...recentOthers(state.places), 'Atelier', 'Dépôt', 'Arrêt maladie'])].slice(0, 6);
+    $('#other-chips').innerHTML = suggestions.map((t) => `<button type="button" class="chip" data-fill="${esc(t)}">${esc(t)}</button>`).join('');
+    other.showModal();
+    $('#other-input').focus();
+  });
+  $('#other-chips').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-fill]');
+    if (!chip) return;
+    $('#other-input').value = chip.dataset.fill;
+    $('#other-input').focus();
+  });
+  $('#other-cancel').addEventListener('click', () => other.close());
+  other.addEventListener('click', (e) => { if (e.target === other) other.close(); });
+  $('#other-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = cleanPlace($('#other-input').value);
+    if (!text) return;
+    other.close();
+    applyOther(text);
   });
   dlg.addEventListener('close', () => {
     locateToken++;
@@ -1940,6 +2053,7 @@ async function init() {
     mergeDbOnNextSave = !loaded.dbOk;
     recover = loaded.recover;
     bindEvents();
+    loadCommunes(); // en arrière-plan, une fois : liste des communes pour la recherche instantanée
     renderToday();
     showView(viewFromHash(), { push: false });
     if (loaded.restoredFrom) toast(`Tes lieux ont été récupérés depuis la copie du ${longDate(loaded.restoredFrom)}.`);

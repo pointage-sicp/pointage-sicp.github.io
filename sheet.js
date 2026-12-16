@@ -2,6 +2,7 @@
 // Mesures relevées sur les photos des feuilles de juin, juillet et novembre 2026.
 
 import { buildMonth, weekHours, formatHours, MONTH_NAMES, WEEKDAYS, LEAVE_LABELS } from './calendar.js';
+import { displayPlace, isOther } from './logic.js';
 
 const COLORS = {
   ink: '#111111',
@@ -172,6 +173,7 @@ export function renderSheetSVG({ year, month, name = '', places = {}, details = 
       const third = g.band / 3;
       if (!d) out.push(rect(gx, by, groupW, g.band, { fill: COLORS.grey, stroke: null, extra: ' class="hors-mois"' }));
       else if (leaves[d.date]) out.push(rect(gx, by, groupW, g.band, { fill: COLORS.leave, stroke: null, extra: ` class="conge ${leaves[d.date]}"` }));
+      else if (isOther(places[d.date])) out.push(rect(gx, by, groupW, g.band, { fill: COLORS.leave, stroke: null, extra: ' class="conge autre"' }));
       else if (d.holiday) out.push(rect(gx, by, groupW, g.band, { fill: COLORS.yellow, stroke: null, extra: ' class="ferie"' }));
 
       out.push(line(gx, by + third, dx, by + third, 0.25));
@@ -185,7 +187,7 @@ export function renderSheetSVG({ year, month, name = '', places = {}, details = 
       out.push(text(gx + 1.2, base(0), 9.5, `Chantier${suffix}`));
       // Un jour férié affiche « FERIE » imprimé, sauf si un lieu a été noté ce jour-là (jour travaillé).
       const leave = d ? LEAVE_LABELS[leaves[d.date]] : null;
-      const value = leave ?? (d ? places[d.date] : null);
+      const value = leave ?? (d && places[d.date] ? displayPlace(places[d.date]) : null);
       out.push(text(gx + 1.2, base(1), 9.5, d?.holiday && !value ? 'Lieu : FERIE' : `Lieu${suffix}`));
       out.push(text(gx + 1.2, base(2), 9.5, `Heures${suffix}`));
 

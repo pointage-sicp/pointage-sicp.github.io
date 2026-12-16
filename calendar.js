@@ -98,7 +98,7 @@ export function weekHours(week, leaves = {}) {
   return week.days.reduce((sum, d, i) => sum + (d && leaves[d.date] !== 'absence' ? DAY_HOURS[i] : 0), 0);
 }
 
-export const LEAVE_LABELS = { absence: 'ABSENCE', cp: 'CONGÉ PAYÉ' };
+export const LEAVE_LABELS = { absence: 'SANS SOLDE', cp: 'CONGÉ PAYÉ' };
 
 // 7.75 -> « 07 H 75 », 147.75 -> « 147 H 75 » (centièmes d'heure, comme sur la feuille).
 export function formatHours(hours) {

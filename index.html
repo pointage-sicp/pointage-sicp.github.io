@@ -11,11 +11,13 @@
     // Mode clair ou sombre choisi dans Réglages, posé avant le premier affichage (pas de passage du clair au sombre).
     (function () {
       var t = 'light';
-      try { t = localStorage.getItem('pointage:theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}
-      var bg = t === 'dark' ? '#1c1a18' : '#ebe7e1';
+      var BG = { light: '#ebe7e1', dark: '#1c1a18', anthracite: '#2f2a27' };
+      try { t = localStorage.getItem('pointage:theme'); } catch (e) {}
+      if (!BG[t]) t = 'light';
+      var bg = BG[t];
       var root = document.documentElement;
       root.dataset.theme = t;
-      root.style.colorScheme = t;
+      root.style.colorScheme = t === 'light' ? 'light' : 'dark';
       root.style.background = bg;
       var metas = document.querySelectorAll('meta[name="theme-color"]');
       for (var i = 0; i < metas.length; i++) { metas[i].removeAttribute('media'); metas[i].content = bg; }
@@ -160,7 +162,7 @@
       </div>
 
       <div class="recent" id="recent-wrap" hidden>
-        <p class="section-title">Tes lieux habituels</p>
+        <p class="section-title">Tes lieux récents</p>
         <div class="chips" id="recent-chips"></div>
       </div>
 
@@ -209,16 +211,17 @@
       <div class="pose-bar" id="pose-bar" hidden>
         <p class="pose-count" id="pose-count"></p>
         <button type="button" class="btn btn-primary" id="pose-place">Mettre un lieu sur ces jours</button>
-        <div class="actions-pair">
-          <button type="button" class="btn btn-outline" id="pose-absence">Absence</button>
+        <div class="actions-trio">
           <button type="button" class="btn btn-outline" id="pose-cp">Congé payé</button>
+          <button type="button" class="btn btn-outline" id="pose-absence">Sans solde</button>
+          <button type="button" class="btn btn-outline" id="pose-other">Autre…</button>
         </div>
         <div class="actions-pair">
           <button type="button" class="btn btn-outline" id="pose-remove">Retirer</button>
           <button type="button" class="btn btn-outline" id="pose-cancel">Annuler</button>
         </div>
       </div>
-      <button type="button" class="btn btn-outline" id="btn-pose">Poser absence ou congé</button>
+      <button type="button" class="btn btn-outline" id="btn-pose">Poser un congé ou un autre motif</button>
 
       <div class="actions-pair" id="sheet-actions">
         <button type="button" class="btn btn-outline" id="btn-select">Sélectionner</button>
@@ -280,9 +283,10 @@
 
       <div class="group">
         <p class="section-title">Apparence</p>
-        <div class="actions-pair theme-pick" role="group" aria-label="Apparence">
+        <div class="actions-trio theme-pick" role="group" aria-label="Apparence">
           <button type="button" class="btn btn-outline" data-theme-pick="light" aria-pressed="true">Clair</button>
           <button type="button" class="btn btn-outline" data-theme-pick="dark" aria-pressed="false">Sombre</button>
+          <button type="button" class="btn btn-outline" data-theme-pick="anthracite" aria-pressed="false">Anthracite</button>
         </div>
       </div>
 
@@ -387,6 +391,10 @@
       <div class="grabber" aria-hidden="true"></div>
       <p class="date-line" id="ask-date"></p>
       <h2 id="ask-title">Où es-tu ?</h2>
+      <button type="button" class="btn btn-yesterday wide" id="ask-yesterday" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14l-5-5 5-5" fill="none"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none"/></svg>
+        <span class="yesterday-text">Comme hier :&nbsp;<strong id="ask-yesterday-place"></strong></span>
+      </button>
       <button type="button" class="btn btn-primary wide" id="ask-gps">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.5" fill="none"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" fill="none"/></svg>
         Utiliser ma position
@@ -410,6 +418,22 @@
         <span class="spacer"></span>
         <button type="button" class="btn btn-outline" id="ask-cancel">Annuler</button>
         <button type="submit" class="btn btn-primary">Valider</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="other" aria-labelledby="other-title">
+    <form id="other-form">
+      <div class="grabber" aria-hidden="true"></div>
+      <p class="date-line" id="other-date"></p>
+      <h2 id="other-title">Autre motif</h2>
+      <p class="muted">Écrit sur la feuille à la place du lieu. Jamais compté en déplacement.</p>
+      <input id="other-input" maxlength="40" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="sentences" enterkeyhint="done" placeholder="Atelier, dépôt, arrêt maladie…" aria-label="Motif" required>
+      <div class="chips" id="other-chips"></div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-outline" id="other-cancel">Annuler</button>
+        <button type="submit" class="btn btn-primary">Poser</button>
       </div>
     </form>
   </dialog>
